@@ -1,26 +1,122 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+:root {
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: #020617; /* slate-950 */
+  color: #f1f5f9; /* slate-100 */
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+}
+
+/* Landing page theme tokens & effects */
+.landing-theme {
+  --lp-bg: oklch(14.5% 0.015 248);
+  --lp-fg: oklch(94% 0.012 165);
+  --lp-card: oklch(18.5% 0.019 248);
+  --lp-primary: oklch(78% 0.17 158);
+  --lp-primary-fg: oklch(17% 0.025 158);
+  --lp-secondary: oklch(24.5% 0.023 248);
+  --lp-muted-fg: oklch(69% 0.022 238);
+  --lp-border: oklch(31% 0.022 248);
+  --lp-input: oklch(29% 0.022 248);
+  --lp-cyan: oklch(78% 0.13 195);
+  --lp-rose: oklch(72% 0.17 15);
+  background-color: var(--lp-bg);
+  color: var(--lp-fg);
+  font-family: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+}
+
+.landing-mono {
+  font-family: var(--font-dm-mono), ui-monospace, monospace;
+}
+
+.landing-hero {
+  background-image:
+    radial-gradient(ellipse at 82% 30%, oklch(78% 0.13 195 / 0.1), transparent 52%),
+    radial-gradient(ellipse at 56% 72%, oklch(78% 0.17 158 / 0.09), transparent 55%);
+}
+
+.landing-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(to right, oklch(94% 0.012 165 / 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(94% 0.012 165 / 0.03) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(at 70% 38%, oklch(0% 0 0 / 0.7), transparent 70%);
+  pointer-events: none;
+}
+
+@keyframes float-preview {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes preview-shadow {
+  0%, 100% {
+    box-shadow: 0 24px 60px -20px oklch(78% 0.17 158 / 0.16);
+  }
+  50% {
+    box-shadow: 0 30px 70px -18px oklch(78% 0.17 158 / 0.25);
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.audit-card-glow {
+  background: radial-gradient(circle, oklch(78% 0.17 158 / 0.2), transparent 68%);
+  animation: float-preview 7s ease-in-out infinite;
+}
+
+.audit-preview {
+  animation: preview-shadow 7s ease-in-out infinite;
+}
+
+.cta-glow {
+  background: radial-gradient(ellipse at center, oklch(78% 0.17 158 / 0.12), transparent 68%);
+}
+
+.entrance {
+  animation: rise-in 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Custom subtle scrollbars for terminal look */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #020617;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
 }
