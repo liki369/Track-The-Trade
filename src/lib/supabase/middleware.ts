@@ -25,13 +25,10 @@ export async function updateSession(request: NextRequest) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!url || !key) {
-    // No Supabase configured yet: allow previewing protected app routes directly
-    // and skip /login & /signup to /dashboard.
-    if (isAuthPath(request.nextUrl.pathname)) {
-      const dashboardUrl = request.nextUrl.clone();
-      dashboardUrl.pathname = '/dashboard';
-      dashboardUrl.search = '';
-      return NextResponse.redirect(dashboardUrl);
+    if (isProtectedPath(request.nextUrl.pathname)) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = '/login';
+      return NextResponse.redirect(loginUrl);
     }
     return supabaseResponse;
   }
