@@ -71,7 +71,7 @@ export default function LoginPage() {
         type: 'signup',
         email: trimmedEmail,
         options: {
-          emailRedirectTo: `${window.location.origin}/login`,
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
         },
       });
       if (resendError) {

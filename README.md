@@ -2,13 +2,14 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Supabase Database Setup
 
-1. **Apply the Migration (`supabase/migrations/001_trading_journal.sql`)**
-   - **Supabase SQL Editor:** Open your Supabase Dashboard -> **SQL Editor** -> paste the contents of `supabase/migrations/001_trading_journal.sql` and run it.
+1. **Apply the Migrations (`supabase/migrations/`)**
+   - **Supabase SQL Editor:** Open your Supabase Dashboard -> **SQL Editor** and run the two migration files in order:
+     1. `supabase/migrations/001_auth.sql` — Authentication & Profiles (`public.profiles`, `on_auth_user_created` trigger, RLS, and `avatars` storage bucket).
+     2. `supabase/migrations/002_trading_journal.sql` — Internal Trading Journal (`public.strategies`, `public.trades`, indexes, and RLS).
    - **Supabase CLI:** Link your project (`supabase link`) and push migrations:
      ```bash
      supabase db push
      ```
-   This creates `public.profiles` (with the `on_auth_user_created` trigger), `public.strategies`, `public.trades`, Row-Level Security (RLS) policies scoped to `auth.uid()`, and the public `avatars` storage bucket with folder-scoped policies (`avatars/{user_id}/...`).
 
 2. **Configure Environment Variables (`.env.local`)**
    Create `.env.local` in the project root with your Supabase project URL and Anon Key:
