@@ -13,11 +13,16 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState(false);
+  const [resending, setResending] = useState(false);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError(null);
+    setNotice(null);
+    setUnconfirmedEmail(false);
     setLoading(true);
 
     try {
@@ -28,7 +33,14 @@ export default function LoginPage() {
       });
 
       if (signInError) {
-        setError(signInError.message);
+        if (signInError.message.toLowerCase().includes('email not confirmed')) {
+          setUnconfirmedEmail(true);
+          setError(
+            'Email not confirmed. Check your inbox for the verification link, or disable "Confirm email" in Supabase Auth settings.'
+          );
+        } else {
+          setError(signInError.message);
+        }
         setLoading(false);
         return;
       }
@@ -44,6 +56,40 @@ export default function LoginPage() {
           : 'Unable to sign in. Please check your configuration and try again.'
       );
       setLoading(false);
+    }
+  }
+
+  async function handleResendConfirmation() {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) return;
+    setResending(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const supabase = createClient();
+      const { error: resendError } = await supabase.auth.resend({
+        type: 'signup',
+        email: trimmedEmail,
+        options: {
+          emailRedirectTo: `${window.location.origin}/login`,
+        },
+      });
+      if (resendError) {
+        setError(resendError.message);
+      } else {
+        setNotice(
+          `Confirmation email resent to ${trimmedEmail}. Please check your inbox and spam folder.`
+        );
+        setUnconfirmedEmail(false);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to resend confirmation email.'
+      );
+    } finally {
+      setResending(false);
     }
   }
 
@@ -80,10 +126,33 @@ export default function LoginPage() {
           {error && (
             <div
               role="alert"
-              className="mb-5 flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-3 text-sm text-rose-300"
+              className="mb-5 space-y-2 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-3 text-sm text-rose-300"
             >
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
-              <span>{error}</span>
+              <div className="flex items-start gap-2.5">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
+                <span>{error}</span>
+              </div>
+              {unconfirmedEmail && (
+                <button
+                  type="button"
+                  disabled={resending}
+                  onClick={handleResendConfirmation}
+                  className="ml-6 text-xs font-semibold text-emerald-400 hover:text-emerald-300 underline cursor-pointer disabled:opacity-60"
+                >
+                  {resending
+                    ? 'Resending confirmation...'
+                    : 'Resend confirmation email'}
+                </button>
+              )}
+            </div>
+          )}
+
+          {notice && (
+            <div
+              role="status"
+              className="mb-5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-3 text-sm text-emerald-300"
+            >
+              {notice}
             </div>
           )}
 
