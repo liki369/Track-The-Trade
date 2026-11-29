@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -14,7 +14,6 @@ import {
   ShieldCheck,
   Sparkles,
   Volume2,
-  VolumeX,
 } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
 import { ThemeToggle } from '@/components/ThemeProvider';
@@ -93,20 +92,59 @@ export default function LandingPage({
   isAuthenticated = false,
 }: LandingPageProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [isMuted, setIsMuted] = useState<boolean>(true);
+  const [showIntro, setShowIntro] = useState<boolean>(true);
+  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [needsSoundTap, setNeedsSoundTap] = useState<boolean>(false);
   const [auditRules, setAuditRules] =
     useState<AuditRuleItem[]>(INITIAL_AUDIT_RULES);
   const [positionOz, setPositionOz] = useState<number>(20);
 
-  function toggleAudio() {
-    const nextMuted = !isMuted;
-    setIsMuted(nextMuted);
-    if (videoRef.current) {
-      videoRef.current.muted = nextMuted;
-      if (!nextMuted) {
-        videoRef.current.play().catch(() => {});
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !showIntro) return;
+
+    let cancelled = false;
+
+    async function startIntro() {
+      if (!video) return;
+      try {
+        video.muted = false;
+        await video.play();
+        if (!cancelled) {
+          setIsMuted(false);
+          setNeedsSoundTap(false);
+        }
+      } catch {
+        // Browser blocked unmuted autoplay on initial load; play muted and prompt for sound tap
+        if (cancelled) return;
+        video.muted = true;
+        setIsMuted(true);
+        setNeedsSoundTap(true);
+        video.play().catch(() => {});
       }
     }
+
+    startIntro();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showIntro]);
+
+  function handleEnableSound() {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = false;
+    setIsMuted(false);
+    setNeedsSoundTap(false);
+    video.play().catch(() => {});
+  }
+
+  function handleSkipIntro() {
+    if (videoRef.current) {
+      videoRef.current.pause();
+    }
+    setShowIntro(false);
   }
 
   const followedCount = auditRules.filter((r) => r.followed).length;
@@ -124,6 +162,46 @@ export default function LandingPage({
 
   function adjustPosition(delta: number) {
     setPositionOz((prev) => Math.max(1, Math.min(200, prev + delta)));
+  }
+
+  if (showIntro) {
+    return (
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-black"
+        role="dialog"
+        aria-label="Track The Trade title reveal"
+      >
+        <video
+          ref={videoRef}
+          src="/hero-video.mp4"
+          playsInline
+          muted={isMuted}
+          onEnded={() => setShowIntro(false)}
+          className="h-full w-full object-contain"
+        />
+
+        <div className="absolute bottom-6 right-6 flex items-center gap-3">
+          {needsSoundTap && (
+            <button
+              type="button"
+              onClick={handleEnableSound}
+              className="inline-flex items-center gap-2 rounded-full border border-[#E89B2D]/60 bg-[#143635]/90 px-4 py-2 text-xs font-semibold text-[#F2CE5B] shadow-lg backdrop-blur transition hover:bg-[#143635] cursor-pointer"
+            >
+              <Volume2 className="size-4" />
+              <span>Tap for Music</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleSkipIntro}
+            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/70 px-4 py-2 text-xs font-semibold text-white/90 backdrop-blur transition hover:border-[#E89B2D]/60 hover:text-[#F2CE5B] cursor-pointer"
+          >
+            <span>Skip Intro</span>
+            <ArrowRight className="size-3.5" />
+          </button>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -188,22 +266,6 @@ export default function LandingPage({
       <main className="flex-1">
         {/* Hero Section */}
         <section className="landing-hero relative isolate overflow-hidden border-b border-[var(--lp-border)]/50">
-          {/* Background Hero Video + Music */}
-          <video
-            ref={videoRef}
-            src="/hero-video.mp4"
-            autoPlay
-            loop
-            playsInline
-            muted={isMuted}
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-20 h-full w-full object-cover opacity-35"
-          />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-[var(--lp-bg)]/80 via-[var(--lp-bg)]/60 to-[var(--lp-bg)]"
-          />
-
           <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-12 lg:px-8 lg:py-24">
             {/* Left Copy */}
             <div className="space-y-6">
@@ -254,24 +316,6 @@ export default function LandingPage({
                     Log In
                   </Link>
                 )}
-                <button
-                  type="button"
-                  onClick={toggleAudio}
-                  aria-label={isMuted ? 'Unmute hero music' : 'Mute hero music'}
-                  className="inline-flex h-11 items-center gap-2 rounded-md border border-[var(--lp-input)] bg-[var(--lp-card)]/90 px-4 text-xs font-semibold text-[var(--lp-fg)] transition hover:border-[var(--lp-primary)] cursor-pointer"
-                >
-                  {isMuted ? (
-                    <>
-                      <VolumeX className="size-4 text-[var(--lp-muted-fg)]" />
-                      <span>Play Music</span>
-                    </>
-                  ) : (
-                    <>
-                      <Volume2 className="size-4 text-[var(--lp-primary)]" />
-                      <span>Music On</span>
-                    </>
-                  )}
-                </button>
               </div>
 
               <p
