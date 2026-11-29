@@ -13,9 +13,16 @@ export interface Profile {
   updated_at?: string;
 }
 
+export type StrategyNodeKind = 'if' | 'then' | 'else';
+
 export interface StrategyRule {
   id: string;
   label: string;
+  kind?: StrategyNodeKind;
+  x?: number;
+  y?: number;
+  parentId?: string | null;
+  branch?: 'then' | 'else' | null;
 }
 
 export interface Strategy {

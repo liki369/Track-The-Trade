@@ -1,137 +1,206 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  AlertCircle,
-  ArrowDown,
-  ArrowUp,
-  CheckCircle2,
-  Edit3,
-  ListChecks,
-  Plus,
-  Save,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { GitBranch, ListChecks } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
   createStrategy,
   deleteStrategy,
   updateStrategy,
 } from '@/lib/db/journal';
-import { moveStrategyRule } from '@/lib/trading';
-import type { Strategy, StrategyRule } from '@/types/journal';
+import type {
+  Strategy,
+  StrategyNodeKind,
+  StrategyRule,
+} from '@/types/journal';
 import { useAppContext } from '@/components/AppProvider';
+import StrategyFlowCanvas, {
+  type FlowNode,
+} from '@/components/StrategyFlowCanvas';
+import StrategyTerminal, {
+  type TerminalLogEntry,
+} from '@/components/StrategyTerminal';
 
-function createRuleId(): string {
+function createNodeId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
-  return `rule-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  return `node-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function createLogId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function toFlowNodes(rules: StrategyRule[] | null | undefined): FlowNode[] {
+  if (!rules || rules.length === 0) return [];
+  return rules.map((rule, index) => {
+    const col = index % 3;
+    const row = Math.floor(index / 3);
+    return {
+      id: rule.id,
+      label: rule.label,
+      kind: rule.kind ?? 'if',
+      x: typeof rule.x === 'number' ? rule.x : 60 + col * 280,
+      y: typeof rule.y === 'number' ? rule.y : 40 + row * 170,
+      parentId: rule.parentId ?? null,
+      branch: rule.branch ?? null,
+    };
+  });
+}
+
+function createStarterFlow(): FlowNode[] {
+  const ifId = createNodeId();
+  const thenId = createNodeId();
+  const elseId = createNodeId();
+  return [
+    {
+      id: ifId,
+      label: 'Wait for 1H zone retest',
+      kind: 'if',
+      x: 340,
+      y: 40,
+      parentId: null,
+      branch: null,
+    },
+    {
+      id: thenId,
+      label: 'Enter position with hard SL',
+      kind: 'then',
+      x: 160,
+      y: 230,
+      parentId: ifId,
+      branch: 'then',
+    },
+    {
+      id: elseId,
+      label: 'Stay flat and wait for next setup',
+      kind: 'else',
+      x: 520,
+      y: 230,
+      parentId: ifId,
+      branch: 'else',
+    },
+  ];
 }
 
 export default function StrategiesPage() {
   const { userId, strategies, setStrategies } = useAppContext();
 
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [isActive, setIsActive] = useState(true);
-  const [rules, setRules] = useState<StrategyRule[]>([
-    { id: createRuleId(), label: '' },
+  const [strategyName, setStrategyName] = useState<string>('Untitled Strategy');
+  const [isActive, setIsActive] = useState<boolean>(true);
+  const [nodes, setNodes] = useState<FlowNode[]>(() => createStarterFlow());
+  const [isDirty, setIsDirty] = useState<boolean>(false);
+  const [busy, setBusy] = useState<boolean>(false);
+
+  const [logs, setLogs] = useState<TerminalLogEntry[]>([
+    {
+      id: 'init-1',
+      tone: 'info',
+      text: 'Strategy Flowchart Terminal ready. Type "help" for commands (new, rename, save, delete, load, list).',
+    },
   ]);
-  const [newRuleInput, setNewRuleInput] = useState('');
 
-  const [saving, setSaving] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-
-  function resetForm() {
-    setEditingId(null);
-    setName('');
-    setDescription('');
-    setIsActive(true);
-    setRules([{ id: createRuleId(), label: '' }]);
-    setNewRuleInput('');
-    setError(null);
+  function appendLog(tone: TerminalLogEntry['tone'], text: string) {
+    setLogs((prev) => [...prev, { id: createLogId(), tone, text }].slice(-60));
   }
 
-  function startEdit(strategy: Strategy) {
-    setEditingId(strategy.id);
-    setName(strategy.name);
-    setDescription(strategy.description ?? '');
-    setIsActive(strategy.is_active);
-    setRules(
-      strategy.rules && strategy.rules.length > 0
-        ? strategy.rules.map((r) => ({ id: r.id, label: r.label }))
-        : [{ id: createRuleId(), label: '' }]
-    );
-    setNewRuleInput('');
-    setError(null);
-    setSuccess(null);
+  function handleChangeNodes(updater: (prev: FlowNode[]) => FlowNode[]) {
+    setNodes(updater);
+    setIsDirty(true);
   }
 
-  function handleAddRule() {
-    const trimmed = newRuleInput.trim();
-    if (!trimmed) {
-      setRules((prev) => {
-        const hasEmpty = prev.some((r) => r.label.trim() === '');
-        if (hasEmpty) return prev;
-        return [...prev, { id: createRuleId(), label: '' }];
-      });
-      return;
-    }
+  function handleAddNode(
+    kind: StrategyNodeKind,
+    parentId: string | null = null,
+    branch: 'then' | 'else' | null = null,
+    initialLabel = ''
+  ) {
+    setNodes((prev) => {
+      const parent = parentId ? prev.find((n) => n.id === parentId) : null;
+      const offsetX = branch === 'else' ? 170 : branch === 'then' ? -170 : 0;
+      const x = parent
+        ? Math.max(20, Math.min(1000, parent.x + offsetX))
+        : 60 + (prev.length % 4) * 260;
+      const y = parent
+        ? Math.min(520, parent.y + 185)
+        : 40 + Math.floor(prev.length / 4) * 170;
 
-    setRules((prev) => {
-      if (prev.length === 1 && prev[0].label.trim() === '') {
-        return [{ id: prev[0].id, label: trimmed }];
-      }
-      return [...prev, { id: createRuleId(), label: trimmed }];
+      return [
+        ...prev,
+        {
+          id: createNodeId(),
+          label: initialLabel,
+          kind,
+          x,
+          y,
+          parentId,
+          branch,
+        },
+      ];
     });
-    setNewRuleInput('');
+    setIsDirty(true);
   }
 
-  function handleRuleLabelChange(id: string, label: string) {
-    setRules((prev) =>
-      prev.map((rule) => (rule.id === id ? { ...rule, label } : rule))
+  function loadStrategy(strategy: Strategy) {
+    setEditingId(strategy.id);
+    setStrategyName(strategy.name);
+    setIsActive(strategy.is_active);
+    setNodes(toFlowNodes(strategy.rules));
+    setIsDirty(false);
+    appendLog('info', `Loaded "${strategy.name}" onto 2D plane.`);
+  }
+
+  function findStrategyByQuery(query: string): Strategy | undefined {
+    const trimmed = query.trim();
+    if (!trimmed) return undefined;
+    const index = Number(trimmed);
+    if (Number.isInteger(index) && index >= 1 && index <= strategies.length) {
+      return strategies[index - 1];
+    }
+    const lower = trimmed.toLowerCase();
+    return (
+      strategies.find((s) => s.name.toLowerCase() === lower) ??
+      strategies.find((s) => s.name.toLowerCase().includes(lower))
     );
   }
 
-  function handleRemoveRule(id: string) {
-    setRules((prev) => prev.filter((rule) => rule.id !== id));
-  }
-
-  function handleMoveRule(index: number, direction: 'up' | 'down') {
-    setRules((prev) => moveStrategyRule(prev, index, direction));
-  }
-
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setError(null);
-    setSuccess(null);
-
-    const trimmedName = name.trim();
+  async function saveCurrentStrategy() {
+    const trimmedName = strategyName.trim();
     if (!trimmedName) {
-      setError('Strategy name is required.');
+      appendLog('error', 'Strategy name cannot be empty. Run: rename <name>');
       return;
     }
 
-    const cleanedRules = rules
-      .map((r) => ({ id: r.id, label: r.label.trim() }))
+    const cleanedRules: StrategyRule[] = nodes
+      .map((n) => ({
+        id: n.id,
+        label: n.label.trim(),
+        kind: n.kind,
+        x: Math.round(n.x),
+        y: Math.round(n.y),
+        parentId: n.parentId,
+        branch: n.branch,
+      }))
       .filter((r) => r.label.length > 0);
 
     if (cleanedRules.length === 0) {
-      setError('Add at least one non-empty checklist rule for this strategy.');
+      appendLog(
+        'error',
+        'Add text to at least one IF / THEN / ELSE box before saving.'
+      );
       return;
     }
 
-    setSaving(true);
+    setBusy(true);
     try {
       const supabase = createClient();
       const payload = {
         name: trimmedName,
-        description: description.trim() || null,
+        description: `${cleanedRules.length} flowchart rule${
+          cleanedRules.length === 1 ? '' : 's'
+        }`,
         is_active: isActive,
         rules: cleanedRules,
       };
@@ -141,388 +210,276 @@ export default function StrategiesPage() {
         setStrategies((prev) =>
           prev.map((s) => (s.id === editingId ? updated : s))
         );
-        setSuccess(`Strategy "${trimmedName}" updated.`);
-        resetForm();
+        setIsDirty(false);
+        appendLog('success', `Saved changes to "${updated.name}".`);
       } else {
         const created = await createStrategy(supabase, userId, payload);
         setStrategies((prev) => [created, ...prev]);
-        setSuccess(`Strategy "${trimmedName}" created.`);
-        resetForm();
+        setEditingId(created.id);
+        setIsDirty(false);
+        appendLog('success', `Created and saved "${created.name}".`);
       }
     } catch (err) {
-      setError(
+      appendLog(
+        'error',
         err instanceof Error ? err.message : 'Failed to save strategy.'
       );
     } finally {
-      setSaving(false);
+      setBusy(false);
     }
   }
 
-  async function handleToggleActive(strategy: Strategy) {
-    setError(null);
-    try {
-      const supabase = createClient();
-      const updated = await updateStrategy(supabase, userId, strategy.id, {
-        name: strategy.name,
-        description: strategy.description,
-        is_active: !strategy.is_active,
-        rules: strategy.rules ?? [],
-      });
+  async function handleCommand(rawCommand: string) {
+    appendLog('cmd', `> ${rawCommand}`);
+    const parts = rawCommand.trim().split(/\s+/);
+    const cmd = parts[0]?.toLowerCase() ?? '';
+    const arg = rawCommand.trim().slice(parts[0].length).trim();
 
-      setStrategies((prev) =>
-        prev.map((s) => (s.id === strategy.id ? updated : s))
+    if (cmd === 'help') {
+      appendLog(
+        'info',
+        [
+          'Available commands:',
+          '  new <name>       Create a fresh flowchart canvas',
+          '  rename <name>    Rename the current strategy',
+          '  save             Save current flowchart to Supabase',
+          '  delete [name]    Delete current or named strategy',
+          '  load <name|#>    Load a saved strategy onto the 2D plane',
+          '  list             List saved strategies',
+          '  add if|then|else <text>  Add a node via terminal',
+          '  active on|off    Toggle active playbook status',
+          '  clear            Clear terminal output',
+        ].join('\n')
       );
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to update strategy status.'
-      );
-    }
-  }
-
-  async function handleDeleteStrategy(strategy: Strategy) {
-    if (
-      !window.confirm(
-        `Delete strategy "${strategy.name}"? Existing trades will retain their strategy snapshot.`
-      )
-    ) {
       return;
     }
 
-    setDeletingId(strategy.id);
-    setError(null);
-    try {
-      const supabase = createClient();
-      await deleteStrategy(supabase, userId, strategy.id);
-
-      setStrategies((prev) => prev.filter((s) => s.id !== strategy.id));
-      if (editingId === strategy.id) {
-        resetForm();
-      }
-      setSuccess(`Strategy "${strategy.name}" deleted.`);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to delete strategy.'
-      );
-    } finally {
-      setDeletingId(null);
+    if (cmd === 'clear') {
+      setLogs([]);
+      return;
     }
+
+    if (cmd === 'new' || cmd === 'create') {
+      const nextName = arg || 'Untitled Strategy';
+      setEditingId(null);
+      setStrategyName(nextName);
+      setIsActive(true);
+      setNodes(createStarterFlow());
+      setIsDirty(true);
+      appendLog(
+        'success',
+        `Initialized new 2D flowchart "${nextName}". Edit boxes and run "save".`
+      );
+      return;
+    }
+
+    if (cmd === 'rename') {
+      if (!arg) {
+        appendLog('error', 'Usage: rename <new strategy name>');
+        return;
+      }
+      setStrategyName(arg);
+      setIsDirty(true);
+      appendLog('success', `Renamed strategy to "${arg}". Run "save" to persist.`);
+      return;
+    }
+
+    if (cmd === 'active') {
+      if (arg.toLowerCase() === 'on') {
+        setIsActive(true);
+        setIsDirty(true);
+        appendLog('success', 'Playbook set to Active. Run "save" to persist.');
+      } else if (arg.toLowerCase() === 'off') {
+        setIsActive(false);
+        setIsDirty(true);
+        appendLog('success', 'Playbook set to Paused. Run "save" to persist.');
+      } else {
+        appendLog('error', 'Usage: active on | active off');
+      }
+      return;
+    }
+
+    if (cmd === 'add') {
+      const subParts = arg.split(/\s+/);
+      const kind = subParts[0]?.toLowerCase();
+      const text = arg.slice(subParts[0]?.length ?? 0).trim();
+      if (kind === 'if' || kind === 'then' || kind === 'else') {
+        handleAddNode(kind, null, null, text);
+        appendLog('success', `Added ${kind.toUpperCase()} node.`);
+      } else {
+        appendLog('error', 'Usage: add if|then|else <rule text>');
+      }
+      return;
+    }
+
+    if (cmd === 'list') {
+      if (strategies.length === 0) {
+        appendLog('info', 'No saved strategies yet.');
+        return;
+      }
+      appendLog(
+        'info',
+        strategies
+          .map(
+            (s, i) =>
+              `[${i + 1}] ${s.name} (${s.rules?.length ?? 0} nodes, ${
+                s.is_active ? 'active' : 'paused'
+              })`
+          )
+          .join('\n')
+      );
+      return;
+    }
+
+    if (cmd === 'load' || cmd === 'open') {
+      if (!arg) {
+        appendLog('error', 'Usage: load <strategy name or index>');
+        return;
+      }
+      const match = findStrategyByQuery(arg);
+      if (!match) {
+        appendLog('error', `Strategy "${arg}" not found.`);
+        return;
+      }
+      loadStrategy(match);
+      return;
+    }
+
+    if (cmd === 'save') {
+      await saveCurrentStrategy();
+      return;
+    }
+
+    if (cmd === 'delete' || cmd === 'rm') {
+      const target = arg ? findStrategyByQuery(arg) : strategies.find((s) => s.id === editingId);
+      if (!target) {
+        if (!arg && !editingId) {
+          setNodes([]);
+          setStrategyName('Untitled Strategy');
+          setIsDirty(false);
+          appendLog('info', 'Cleared unsaved canvas.');
+          return;
+        }
+        appendLog('error', `Strategy "${arg}" not found.`);
+        return;
+      }
+
+      setBusy(true);
+      try {
+        const supabase = createClient();
+        await deleteStrategy(supabase, userId, target.id);
+        setStrategies((prev) => prev.filter((s) => s.id !== target.id));
+        if (editingId === target.id) {
+          setEditingId(null);
+          setStrategyName('Untitled Strategy');
+          setNodes(createStarterFlow());
+          setIsDirty(false);
+        }
+        appendLog('success', `Deleted strategy "${target.name}".`);
+      } catch (err) {
+        appendLog(
+          'error',
+          err instanceof Error ? err.message : 'Failed to delete strategy.'
+        );
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    appendLog(
+      'error',
+      `Unknown command "${cmd}". Type "help" for available commands.`
+    );
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-100">
-            Strategy Builder
-          </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Define your trading playbooks and rule checklists to audit every execution.
-          </p>
-        </div>
-        {editingId && (
-          <button
-            type="button"
-            onClick={resetForm}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3.5 py-2 text-sm font-medium text-slate-200 transition cursor-pointer self-start"
-          >
-            <Plus className="h-4 w-4" />
-            New Strategy
-          </button>
-        )}
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-100">
+          Strategy Flowchart Studio
+        </h1>
+        <p className="text-sm text-slate-400 mt-1">
+          Build IF / THEN / ELSE decision trees on the 2D graph plane and manage strategies from the terminal below.
+        </p>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
-          <span>{error}</span>
-        </div>
-      )}
+      {/* 2D Flowchart Plane + Command Terminal */}
+      <div>
+        <StrategyFlowCanvas
+          strategyName={strategyName}
+          isActive={isActive}
+          isDirty={isDirty}
+          nodes={nodes}
+          onChangeNodes={handleChangeNodes}
+          onAddNode={(kind, parentId, branch) =>
+            handleAddNode(kind, parentId, branch)
+          }
+        />
+        <StrategyTerminal
+          logs={logs}
+          busy={busy}
+          onExecute={handleCommand}
+        />
+      </div>
 
-      {success && (
-        <div
-          role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300"
-        >
-          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
-          <span>{success}</span>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Create / Edit Strategy Form */}
-        <form
-          onSubmit={handleSubmit}
-          className="lg:col-span-5 rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-5"
-        >
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-100">
-              {editingId ? 'Edit Strategy' : 'Create Strategy'}
+      {/* Saved Strategies Quick Loader */}
+      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <ListChecks className="h-4 w-4 text-emerald-400" />
+            <h2 className="text-sm font-semibold text-slate-100">
+              Saved Strategies ({strategies.length})
             </h2>
-            {editingId && (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="text-xs text-slate-400 hover:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
-              >
-                <X className="h-3.5 w-3.5" />
-                Cancel Edit
-              </button>
-            )}
           </div>
-
-          <div>
-            <label
-              htmlFor="strategy-name"
-              className="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5"
-            >
-              Strategy Name
-            </label>
-            <input
-              id="strategy-name"
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., London Open Liquidity Sweep"
-              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="strategy-description"
-              className="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5"
-            >
-              Description
-            </label>
-            <textarea
-              id="strategy-description"
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Market conditions, session window, invalidation criteria..."
-              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500 resize-none"
-            />
-          </div>
-
-          <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5">
-            <div>
-              <p className="text-sm font-medium text-slate-200">Active Playbook</p>
-              <p className="text-xs text-slate-500">
-                Prioritize in the Trade Logger selector
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={isActive}
-              onClick={() => setIsActive((prev) => !prev)}
-              className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors cursor-pointer ${
-                isActive ? 'bg-emerald-500' : 'bg-slate-700'
-              }`}
-            >
-              <span
-                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-slate-950 shadow transition ${
-                  isActive ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Dynamic Rules Builder */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="block text-xs font-medium uppercase tracking-wider text-slate-400">
-                Checklist Rules ({rules.length})
-              </label>
-            </div>
-
-            <div className="space-y-2">
-              {rules.map((rule, index) => (
-                <div
-                  key={rule.id}
-                  className="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 p-1.5"
-                >
-                  <span className="w-6 text-center text-xs font-mono text-slate-500">
-                    {index + 1}.
-                  </span>
-                  <input
-                    type="text"
-                    value={rule.label}
-                    onChange={(e) =>
-                      handleRuleLabelChange(rule.id, e.target.value)
-                    }
-                    placeholder="e.g., Wait for 15m candle close"
-                    className="flex-1 bg-transparent px-2 py-1 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handleMoveRule(index, 'up')}
-                    disabled={index === 0}
-                    aria-label="Move rule up"
-                    className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 disabled:opacity-30 cursor-pointer"
-                  >
-                    <ArrowUp className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleMoveRule(index, 'down')}
-                    disabled={index === rules.length - 1}
-                    aria-label="Move rule down"
-                    className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 disabled:opacity-30 cursor-pointer"
-                  >
-                    <ArrowDown className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveRule(rule.id)}
-                    aria-label="Delete rule"
-                    className="rounded-lg p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400 cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={newRuleInput}
-                onChange={(e) => setNewRuleInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    handleAddRule();
-                  }
-                }}
-                placeholder="Add another rule..."
-                className="flex-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500"
-              />
-              <button
-                type="button"
-                onClick={handleAddRule}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 px-3 py-2 text-xs font-semibold text-slate-100 transition cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add Rule
-              </button>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={saving}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 px-4 py-2.5 text-sm font-semibold text-slate-950 transition cursor-pointer"
-          >
-            <Save className="h-4 w-4" />
-            {saving
-              ? 'Saving...'
-              : editingId
-              ? 'Update Strategy'
-              : 'Save Strategy'}
-          </button>
-        </form>
-
-        {/* Right: Existing Strategies List */}
-        <div className="lg:col-span-7 space-y-4">
-          {strategies.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-slate-800 bg-slate-900/50 p-10 text-center">
-              <ListChecks className="h-10 w-10 text-slate-600 mx-auto mb-3" />
-              <h3 className="text-base font-semibold text-slate-200">
-                No strategies defined yet
-              </h3>
-              <p className="text-sm text-slate-400 mt-1 max-w-md mx-auto">
-                Create your first strategy playbook on the left with concrete entry and risk rules.
-              </p>
-            </div>
-          ) : (
-            strategies.map((strategy) => (
-              <div
-                key={strategy.id}
-                className={`rounded-2xl border bg-slate-900 p-5 transition ${
-                  editingId === strategy.id
-                    ? 'border-emerald-500/60'
-                    : 'border-slate-800'
-                }`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2.5">
-                      <h3 className="text-base font-semibold text-slate-100">
-                        {strategy.name}
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => handleToggleActive(strategy)}
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-mono uppercase tracking-wider cursor-pointer transition ${
-                          strategy.is_active
-                            ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                            : 'bg-slate-800 text-slate-400 border border-slate-700'
-                        }`}
-                      >
-                        {strategy.is_active ? 'Active' : 'Inactive'}
-                      </button>
-                    </div>
-                    {strategy.description && (
-                      <p className="text-sm text-slate-400 mt-1">
-                        {strategy.description}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => startEdit(strategy)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 hover:border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-300 transition cursor-pointer"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deletingId === strategy.id}
-                      onClick={() => handleDeleteStrategy(strategy)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 hover:border-rose-500/40 hover:text-rose-400 px-2.5 py-1.5 text-xs font-medium text-slate-400 transition cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      Delete
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-slate-800/80">
-                  <p className="text-xs font-medium uppercase tracking-wider text-slate-500 mb-2">
-                    Rules Checklist ({strategy.rules?.length ?? 0})
-                  </p>
-                  {strategy.rules && strategy.rules.length > 0 ? (
-                    <ul className="space-y-1.5">
-                      {strategy.rules.map((rule, idx) => (
-                        <li
-                          key={rule.id}
-                          className="flex items-center gap-2 text-sm text-slate-300"
-                        >
-                          <span className="text-xs font-mono text-emerald-400">
-                            {idx + 1}.
-                          </span>
-                          <span>{rule.label}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="text-xs text-slate-500 italic">
-                      No rules configured.
-                    </p>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
+          <span className="text-xs text-slate-500">
+            Click any card to load onto the 2D plane
+          </span>
         </div>
+
+        {strategies.length === 0 ? (
+          <p className="text-xs text-slate-400 py-3">
+            No strategies saved yet. Type{' '}
+            <code className="text-emerald-400">save</code> in the terminal above to save your first flowchart.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {strategies.map((strategy, idx) => {
+              const isSelected = editingId === strategy.id;
+              return (
+                <button
+                  key={strategy.id}
+                  type="button"
+                  onClick={() => loadStrategy(strategy)}
+                  className={`text-left rounded-xl border p-3.5 transition cursor-pointer ${
+                    isSelected
+                      ? 'border-emerald-500/60 bg-emerald-500/10'
+                      : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-semibold text-slate-100">
+                      {idx + 1}. {strategy.name}
+                    </span>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                        strategy.is_active
+                          ? 'bg-emerald-500/15 text-emerald-400'
+                          : 'bg-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {strategy.is_active ? 'Active' : 'Paused'}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
+                    <GitBranch className="h-3 w-3 text-cyan-400" />
+                    <span>{strategy.rules?.length ?? 0} flowchart nodes</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

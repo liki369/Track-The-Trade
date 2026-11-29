@@ -1,6 +1,8 @@
 -- 001_auth.sql
 -- Authentication, User Profiles, Auto-Profile Trigger & Avatars Storage Bucket
 
+grant usage on schema public to anon, authenticated;
+
 -- 1. Profiles table (linked 1:1 to Supabase auth.users)
 create table if not exists public.profiles (
   id uuid references auth.users(id) on delete cascade primary key,
@@ -10,6 +12,8 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+grant select, insert, update, delete on public.profiles to authenticated;
 
 alter table public.profiles enable row level security;
 
@@ -51,6 +55,15 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
+
+-- Backfill profiles for any existing auth.users rows
+insert into public.profiles (id, display_name, default_currency)
+select
+  u.id,
+  coalesce(u.raw_user_meta_data ->> 'display_name', split_part(u.email, '@', 1)),
+  'USD'
+from auth.users u
+on conflict (id) do nothing;
 
 -- 3. Public avatars storage bucket & folder-scoped policies (avatars/{user_id}/...)
 insert into storage.buckets (id, name, public)

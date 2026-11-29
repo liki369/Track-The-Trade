@@ -1,6 +1,8 @@
 -- 002_trading_journal.sql
 -- Internal Application Database: Strategies & Trades with Row-Level Security
 
+grant usage on schema public to anon, authenticated;
+
 -- 1. Strategies table
 create table if not exists public.strategies (
   id uuid default gen_random_uuid() primary key,
@@ -12,6 +14,8 @@ create table if not exists public.strategies (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+grant select, insert, update, delete on public.strategies to authenticated;
 
 create index if not exists idx_strategies_user_id on public.strategies(user_id);
 
@@ -60,6 +64,8 @@ create table if not exists public.trades (
 
 create index if not exists idx_trades_user_traded_at on public.trades(user_id, traded_at desc);
 create index if not exists idx_trades_strategy_id on public.trades(strategy_id);
+
+grant select, insert, update, delete on public.trades to authenticated;
 
 alter table public.trades enable row level security;
 
