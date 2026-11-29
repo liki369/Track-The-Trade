@@ -11,7 +11,6 @@ import {
 } from '@/lib/trading';
 import type { TradeDirection, TradeResult } from '@/types/database';
 import { useAppContext } from '@/components/AppProvider';
-import BrandLogo from '@/components/BrandLogo';
 import PnlChart from '@/components/PnlChart';
 
 const TIMEFRAMES: { value: ChartTimeframe; label: string }[] = [
@@ -64,14 +63,14 @@ export default function DashboardView() {
   function handleLogoAnimMetadata() {
     const video = logoAnimRef.current;
     if (!video || !Number.isFinite(video.duration)) return;
-    const startAt = Math.max(0, video.duration - 5);
+    const startAt = Math.max(0, video.duration - 10);
     video.currentTime = startAt;
   }
 
   function handleLogoAnimTimeUpdate() {
     const video = logoAnimRef.current;
     if (!video || !Number.isFinite(video.duration)) return;
-    const startAt = Math.max(0, video.duration - 5);
+    const startAt = Math.max(0, video.duration - 10);
     if (video.currentTime >= video.duration - 0.08 || video.currentTime < startAt - 0.5) {
       video.currentTime = startAt;
     }
@@ -79,26 +78,23 @@ export default function DashboardView() {
 
   return (
     <div className="space-y-8">
-      {/* Brand Logo + Last 5s Animated Clip */}
-      <div className="flex flex-col items-center justify-center gap-4 pt-1">
-        <div className="flex flex-wrap items-center justify-center gap-5 rounded-2xl border border-slate-800 bg-slate-900 px-5 py-3.5 shadow-lg">
-          <BrandLogo size="lg" subtitle="DISCIPLINE & P&L TERMINAL" />
-          <div className="relative h-16 w-28 overflow-hidden rounded-xl border border-[#E89B2D]/40 bg-[#143635] shadow-inner">
-            <video
-              ref={logoAnimRef}
-              src="/hero-video.mp4"
-              autoPlay
-              muted
-              playsInline
-              onLoadedMetadata={handleLogoAnimMetadata}
-              onTimeUpdate={handleLogoAnimTimeUpdate}
-              aria-label="Track The Trade animated logo"
-              className="h-full w-full object-cover"
-            />
-          </div>
-        </div>
+      {/* Top-Section Full-Width Last 10s Logo Animation (Muted) */}
+      <div className="relative w-full overflow-hidden rounded-2xl border border-[#1E4342] bg-[#1A4040] shadow-xl">
+        <video
+          ref={logoAnimRef}
+          src="/hero-video.mp4"
+          autoPlay
+          muted
+          playsInline
+          onLoadedMetadata={handleLogoAnimMetadata}
+          onTimeUpdate={handleLogoAnimTimeUpdate}
+          aria-label="Track The Trade animated logo banner"
+          className="block w-full max-h-[420px] object-cover bg-[#1A4040]"
+        />
+      </div>
 
-        {/* Centered Long Log Trade Button */}
+      {/* Centered Long Log Trade Button */}
+      <div className="flex flex-col items-center justify-center">
         <button
           type="button"
           onClick={openNewTradeModal}

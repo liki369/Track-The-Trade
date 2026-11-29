@@ -82,9 +82,6 @@ export default function Navbar() {
             className="flex items-center gap-2.5 group"
           >
             <BrandLogo size="md" />
-            <span className="hidden sm:inline-block rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-              {profile?.default_currency ?? 'USD'}
-            </span>
           </Link>
 
           <nav className="hidden md:flex items-center gap-1" aria-label="Main">
