@@ -39,8 +39,8 @@ interface StrategyFlowCanvasProps {
 
 const NODE_WIDTH = 256;
 const NODE_HEIGHT = 166;
-const CANVAS_WIDTH = 1400;
-const CANVAS_HEIGHT = 760;
+const MIN_CANVAS_WIDTH = 1400;
+const MIN_CANVAS_HEIGHT = 680;
 
 export default function StrategyFlowCanvas({
   strategyName,
@@ -57,6 +57,15 @@ export default function StrategyFlowCanvas({
     sourceId: string;
     branch: StrategyNodeKind;
   } | null>(null);
+
+  const canvasWidth = nodes.reduce(
+    (max, n) => Math.max(max, n.x + NODE_WIDTH + 260),
+    MIN_CANVAS_WIDTH
+  );
+  const canvasHeight = nodes.reduce(
+    (max, n) => Math.max(max, n.y + NODE_HEIGHT + 260),
+    MIN_CANVAS_HEIGHT
+  );
 
   function handlePointerDown(
     e: React.PointerEvent<HTMLDivElement>,
@@ -80,14 +89,8 @@ export default function StrategyFlowCanvas({
     const pointerX = e.clientX - rect.left + canvasRef.current.scrollLeft;
     const pointerY = e.clientY - rect.top + canvasRef.current.scrollTop;
 
-    const nextX = Math.max(
-      16,
-      Math.min(CANVAS_WIDTH - NODE_WIDTH - 16, pointerX - dragOffsetRef.current.dx)
-    );
-    const nextY = Math.max(
-      16,
-      Math.min(CANVAS_HEIGHT - NODE_HEIGHT - 16, pointerY - dragOffsetRef.current.dy)
-    );
+    const nextX = Math.max(16, pointerX - dragOffsetRef.current.dx);
+    const nextY = Math.max(16, pointerY - dragOffsetRef.current.dy);
 
     onChangeNodes((prev) =>
       prev.map((n) => (n.id === draggingId ? { ...n, x: nextX, y: nextY } : n))
@@ -233,7 +236,7 @@ export default function StrategyFlowCanvas({
       {/* 2D Graph Background Plane */}
       <div
         ref={canvasRef}
-        className="relative h-[540px] w-full overflow-auto bg-slate-950 select-none"
+        className="relative h-[62vh] min-h-[540px] w-full overflow-auto resize-y bg-slate-950 select-none"
         style={{
           backgroundImage: `
             linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
@@ -246,12 +249,12 @@ export default function StrategyFlowCanvas({
       >
         <div
           className="relative"
-          style={{ width: CANVAS_WIDTH, height: CANVAS_HEIGHT }}
+          style={{ width: canvasWidth, height: canvasHeight }}
         >
           {/* Dynamic SVG Flowchart Connector Lines */}
           <svg
-            width={CANVAS_WIDTH}
-            height={CANVAS_HEIGHT}
+            width={canvasWidth}
+            height={canvasHeight}
             className="pointer-events-none absolute inset-0"
           >
             <defs>

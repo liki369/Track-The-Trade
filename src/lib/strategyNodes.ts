@@ -2,13 +2,14 @@ import {
   CheckCircle2,
   Clock,
   CornerDownRight,
+  FileText,
   GitBranch,
   GitMerge,
   ShieldAlert,
   ShieldCheck,
   type LucideIcon,
 } from 'lucide-react';
-import type { StrategyNodeKind } from '@/types/journal';
+import type { StrategyNodeKind, StrategyRule } from '@/types/journal';
 
 export interface StrategyNodeMeta {
   kind: StrategyNodeKind;
@@ -100,6 +101,17 @@ export const STRATEGY_NODE_META: Record<StrategyNodeKind, StrategyNodeMeta> = {
     placeholder: 'Risk & exit (e.g. Max 1% risk, hard SL, TP at 2R)',
     icon: ShieldCheck,
   },
+  note: {
+    kind: 'note',
+    label: 'DESCRIPTION',
+    shortLabel: 'DESC',
+    badge: 'bg-slate-500/15 text-slate-300 border-slate-500/40',
+    border: 'border-slate-500/40',
+    glow: 'shadow-slate-500/10',
+    stroke: '#94a3b8',
+    placeholder: 'Strategy description or context note...',
+    icon: FileText,
+  },
 };
 
 export const STRATEGY_NODE_KINDS: StrategyNodeKind[] = [
@@ -110,6 +122,7 @@ export const STRATEGY_NODE_KINDS: StrategyNodeKind[] = [
   'wait',
   'invalidate',
   'risk',
+  'note',
 ];
 
 export function getNodeMeta(kind?: StrategyNodeKind | null): StrategyNodeMeta {
@@ -117,4 +130,47 @@ export function getNodeMeta(kind?: StrategyNodeKind | null): StrategyNodeMeta {
     return STRATEGY_NODE_META[kind];
   }
   return STRATEGY_NODE_META.if;
+}
+
+/**
+ * Orders flowchart rules in topological parent -> child traversal order
+ * so checklists follow the user's decision flow.
+ */
+export function orderStrategyRulesByFlow(
+  rules: StrategyRule[] | null | undefined
+): StrategyRule[] {
+  if (!rules || rules.length === 0) return [];
+  const byId = new Map(rules.map((r) => [r.id, r]));
+  const children = new Map<string, StrategyRule[]>();
+
+  for (const rule of rules) {
+    if (rule.parentId && byId.has(rule.parentId)) {
+      const list = children.get(rule.parentId) ?? [];
+      list.push(rule);
+      children.set(rule.parentId, list);
+    }
+  }
+
+  const visited = new Set<string>();
+  const ordered: StrategyRule[] = [];
+
+  function visit(node: StrategyRule) {
+    if (visited.has(node.id)) return;
+    visited.add(node.id);
+    ordered.push(node);
+    const kids = children.get(node.id) ?? [];
+    for (const child of kids) {
+      visit(child);
+    }
+  }
+
+  const roots = rules.filter((r) => !r.parentId || !byId.has(r.parentId));
+  for (const root of roots) {
+    visit(root);
+  }
+  for (const rule of rules) {
+    visit(rule);
+  }
+
+  return ordered;
 }

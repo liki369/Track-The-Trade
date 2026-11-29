@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { createTrade, updateTrade } from '@/lib/db/journal';
-import { getNodeMeta } from '@/lib/strategyNodes';
+import { getNodeMeta, orderStrategyRulesByFlow } from '@/lib/strategyNodes';
 import { computeAdherenceScore, sortTradesByDateDesc } from '@/lib/trading';
 import type {
   RuleAuditItem,
@@ -89,12 +89,14 @@ export default function TradeModal({
       return Array.isArray(editingTrade.rule_audit) ? editingTrade.rule_audit : [];
     }
     return defaultStrategy
-      ? (defaultStrategy.rules || []).map((r) => ({
-          id: r.id,
-          label: r.label,
-          followed: false,
-          kind: r.kind,
-        }))
+      ? orderStrategyRulesByFlow(defaultStrategy.rules)
+          .filter((r) => r.kind !== 'note')
+          .map((r) => ({
+            id: r.id,
+            label: r.label,
+            followed: false,
+            kind: r.kind,
+          }))
       : [];
   });
   const [error, setError] = useState<string | null>(null);
@@ -108,12 +110,14 @@ export default function TradeModal({
       return;
     }
     setRuleAudit(
-      (found.rules || []).map((rule) => ({
-        id: rule.id,
-        label: rule.label,
-        followed: false,
-        kind: rule.kind,
-      }))
+      orderStrategyRulesByFlow(found.rules)
+        .filter((rule) => rule.kind !== 'note')
+        .map((rule) => ({
+          id: rule.id,
+          label: rule.label,
+          followed: false,
+          kind: rule.kind,
+        }))
     );
   }
 

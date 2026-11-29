@@ -20,7 +20,8 @@ export type StrategyNodeKind =
   | 'and_or'
   | 'wait'
   | 'invalidate'
-  | 'risk';
+  | 'risk'
+  | 'note';
 
 export interface StrategyRule {
   id: string;

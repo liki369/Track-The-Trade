@@ -1,13 +1,15 @@
 'use client';
 
-import { useState } from 'react';
-import { GitBranch, ListChecks } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { CheckSquare, GitBranch, ListChecks, Plus, Square } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
   createStrategy,
   deleteStrategy,
   updateStrategy,
 } from '@/lib/db/journal';
+import { getNodeMeta, orderStrategyRulesByFlow } from '@/lib/strategyNodes';
+import { computeAdherenceScore } from '@/lib/trading';
 import type {
   Strategy,
   StrategyNodeKind,
@@ -85,7 +87,8 @@ function createStarterFlow(): FlowNode[] {
 }
 
 export default function StrategiesPage() {
-  const { userId, strategies, setStrategies } = useAppContext();
+  const { userId, strategies, setStrategies, openNewTradeModal } =
+    useAppContext();
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [strategyName, setStrategyName] = useState<string>('Untitled Strategy');
@@ -93,6 +96,9 @@ export default function StrategiesPage() {
   const [nodes, setNodes] = useState<FlowNode[]>(() => createStarterFlow());
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
+  const [checkedRuleIds, setCheckedRuleIds] = useState<Record<string, boolean>>(
+    {}
+  );
 
   const [logs, setLogs] = useState<TerminalLogEntry[]>([
     {
@@ -129,11 +135,11 @@ export default function StrategiesPage() {
           ? -185
           : (siblingsCount % 3 - 1) * 185;
       const x = parent
-        ? Math.max(20, Math.min(1100, parent.x + offsetX))
+        ? Math.max(20, parent.x + offsetX)
         : 60 + (prev.length % 4) * 280;
       const y = parent
-        ? Math.min(560, parent.y + 205)
-        : 40 + Math.floor(prev.length / 4) * 195;
+        ? Math.max(20, parent.y + 205)
+        : 40 + Math.floor(prev.length / 4) * 200;
 
       return [
         ...prev,
@@ -327,6 +333,9 @@ export default function StrategiesPage() {
         risk: 'risk',
         exit: 'risk',
         'risk/exit': 'risk',
+        note: 'note',
+        desc: 'note',
+        description: 'note',
       };
       const resolvedKind = aliasMap[rawKind];
       if (resolvedKind) {
@@ -422,6 +431,38 @@ export default function StrategiesPage() {
     );
   }
 
+  const checklistStrategy = useMemo(
+    () => strategies.find((s) => s.id === editingId) ?? strategies[0] ?? null,
+    [strategies, editingId]
+  );
+
+  const orderedChecklistFlow = useMemo(
+    () =>
+      checklistStrategy ? orderStrategyRulesByFlow(checklistStrategy.rules) : [],
+    [checklistStrategy]
+  );
+
+  const trackableRules = useMemo(
+    () => orderedChecklistFlow.filter((r) => r.kind !== 'note'),
+    [orderedChecklistFlow]
+  );
+
+  const liveChecklistScore = useMemo(() => {
+    if (trackableRules.length === 0) return 100;
+    return computeAdherenceScore(
+      trackableRules.map((r) => ({
+        id: r.id,
+        label: r.label,
+        followed: Boolean(checkedRuleIds[r.id]),
+      }))
+    );
+  }, [trackableRules, checkedRuleIds]);
+
+  const followedChecklistCount = useMemo(
+    () => trackableRules.filter((r) => Boolean(checkedRuleIds[r.id])).length,
+    [trackableRules, checkedRuleIds]
+  );
+
   return (
     <div className="space-y-6">
       <div>
@@ -510,6 +551,142 @@ export default function StrategiesPage() {
           </div>
         )}
       </div>
+
+      {/* Saved Strategy Flow Checklist (Track Strategy Adherence) */}
+      {checklistStrategy && orderedChecklistFlow.length > 0 && (
+        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-100">
+                Flow Checklist: {checklistStrategy.name}
+              </h2>
+              <p className="text-xs text-slate-400">
+                Check off each rule node in your saved flow to verify adherence before or during a trade.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {trackableRules.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next: Record<string, boolean> = {};
+                      for (const r of trackableRules) next[r.id] = true;
+                      setCheckedRuleIds((prev) => ({ ...prev, ...next }));
+                    }}
+                    className="text-xs text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                  >
+                    Check All
+                  </button>
+                  <span className="text-slate-700">|</span>
+                  <button
+                    type="button"
+                    onClick={() => setCheckedRuleIds({})}
+                    className="text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                  <span
+                    className={`ml-1 rounded-lg border px-2.5 py-1 text-xs font-mono font-semibold ${
+                      liveChecklistScore === 100
+                        ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-400'
+                        : liveChecklistScore >= 50
+                        ? 'border-amber-500/30 bg-amber-500/15 text-amber-300'
+                        : 'border-rose-500/30 bg-rose-500/15 text-rose-400'
+                    }`}
+                  >
+                    {followedChecklistCount}/{trackableRules.length} (
+                    {liveChecklistScore}%)
+                  </span>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={openNewTradeModal}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-3 py-1.5 text-xs font-semibold text-slate-950 transition cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
+                Log Trade
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {orderedChecklistFlow.map((rule, idx) => {
+              const meta = getNodeMeta(rule.kind);
+              const Icon = meta.icon;
+
+              if (rule.kind === 'note') {
+                return (
+                  <div
+                    key={rule.id}
+                    className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5 text-xs text-slate-300"
+                  >
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase ${meta.badge}`}
+                    >
+                      <Icon className="h-2.5 w-2.5" />
+                      {meta.label}
+                    </span>
+                    <p className="whitespace-pre-wrap break-words leading-relaxed">
+                      {rule.label}
+                    </p>
+                  </div>
+                );
+              }
+
+              const isChecked = Boolean(checkedRuleIds[rule.id]);
+              return (
+                <button
+                  key={rule.id}
+                  type="button"
+                  onClick={() =>
+                    setCheckedRuleIds((prev) => ({
+                      ...prev,
+                      [rule.id]: !prev[rule.id],
+                    }))
+                  }
+                  className={`flex items-start gap-3 rounded-xl border px-3.5 py-2.5 text-left transition cursor-pointer ${
+                    isChecked
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-100'
+                      : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700'
+                  }`}
+                >
+                  {isChecked ? (
+                    <CheckSquare className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
+                  ) : (
+                    <Square className="h-4 w-4 shrink-0 mt-0.5 text-slate-500" />
+                  )}
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[10px] text-slate-500">
+                        #{idx + 1}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase ${meta.badge}`}
+                      >
+                        <Icon className="h-2.5 w-2.5" />
+                        {meta.label}
+                      </span>
+                    </div>
+                    <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">
+                      {rule.label}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 mt-0.5 font-mono text-[10px] uppercase ${
+                      isChecked ? 'text-emerald-400' : 'text-slate-500'
+                    }`}
+                  >
+                    {isChecked ? 'Followed' : 'Pending'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
