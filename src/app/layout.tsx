@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { DM_Mono, Geist, Geist_Mono, Manrope } from 'next/font/google';
+import { ThemeProvider } from '@/components/ThemeProvider';
 import './globals.css';
 
 const geistSans = Geist({
@@ -25,9 +26,12 @@ const dmMono = DM_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'RuleEdge Journal | Trading Journal & Strategy Adherence',
+  title: 'Track The Trade | Trading Journal & Strategy Adherence',
   description:
     'Build your rules, audit each trade, and see when your process—not the market—cost you.',
+  icons: {
+    icon: '/logo.png',
+  },
 };
 
 export default function RootLayout({
@@ -38,10 +42,11 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${manrope.variable} ${dmMono.variable} dark h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-slate-950 text-slate-100 selection:bg-emerald-500/30 selection:text-emerald-200">
-        {children}
+      <body className="min-h-full flex flex-col selection:bg-amber-500/30 selection:text-amber-200">
+        <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>
   );

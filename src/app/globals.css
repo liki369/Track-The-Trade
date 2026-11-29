@@ -5,32 +5,171 @@
   --font-mono: var(--font-geist-mono);
 }
 
-:root {
+:root,
+html.dark {
   color-scheme: dark;
+  --brand-bg: #000000;
+  --brand-surface: #0b1919;
+  --brand-surface-elevated: #102424;
+  --brand-teal: #143635;
+  --brand-border: #1e4342;
+  --brand-fg: #f4f7f6;
+  --brand-muted: #8fa8a6;
+  --brand-gold: #e89b2d;
+  --brand-gold-light: #f2ce5b;
+  --brand-gold-deep: #d97021;
+}
+
+html.light {
+  color-scheme: light;
+  --brand-bg: #ffffff;
+  --brand-surface: #ffffff;
+  --brand-surface-elevated: #f3f7f7;
+  --brand-teal: #143635;
+  --brand-border: #d5e2e1;
+  --brand-fg: #143635;
+  --brand-muted: #4b6866;
+  --brand-gold: #d98218;
+  --brand-gold-light: #e89b2d;
+  --brand-gold-deep: #b86214;
 }
 
 body {
-  background-color: #020617; /* slate-950 */
-  color: #f1f5f9; /* slate-100 */
+  background-color: var(--brand-bg);
+  color: var(--brand-fg);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  transition: background-color 150ms ease, color 150ms ease;
 }
 
-/* Landing page theme tokens & effects */
+/* Global Dark (Black + Deep Teal + Gold) & Light (White + Deep Teal + Gold) overrides */
+html.dark .bg-slate-950,
+html.dark .bg-slate-950\/90,
+html.dark .bg-slate-950\/80,
+html.dark .bg-slate-950\/70,
+html.dark .bg-slate-950\/60,
+html.dark .bg-slate-950\/50 {
+  background-color: #000000 !important;
+}
+
+html.dark .bg-slate-900,
+html.dark .bg-slate-900\/95,
+html.dark .bg-slate-900\/90,
+html.dark .bg-slate-900\/80,
+html.dark .bg-slate-900\/70 {
+  background-color: #0b1818 !important;
+}
+
+html.dark .border-slate-800,
+html.dark .border-slate-800\/80,
+html.dark .border-slate-800\/70,
+html.dark .border-slate-700 {
+  border-color: #1c3f3e !important;
+}
+
+html.light .bg-slate-950,
+html.light .bg-slate-950\/90,
+html.light .bg-slate-950\/80,
+html.light .bg-slate-950\/70,
+html.light .bg-slate-950\/60,
+html.light .bg-slate-950\/50 {
+  background-color: #ffffff !important;
+}
+
+html.light .bg-slate-900,
+html.light .bg-slate-900\/95,
+html.light .bg-slate-900\/90,
+html.light .bg-slate-900\/80,
+html.light .bg-slate-900\/70 {
+  background-color: #f6f9f9 !important;
+}
+
+html.light .bg-slate-800,
+html.light .bg-slate-800\/90,
+html.light .bg-slate-800\/80,
+html.light .bg-slate-800\/70 {
+  background-color: #e6efef !important;
+}
+
+html.light .border-slate-800,
+html.light .border-slate-800\/80,
+html.light .border-slate-800\/70,
+html.light .border-slate-700 {
+  border-color: #d2e0df !important;
+}
+
+html.light .text-slate-100,
+html.light .text-slate-200 {
+  color: #143635 !important;
+}
+
+html.light .text-slate-300 {
+  color: #264d4b !important;
+}
+
+html.light .text-slate-400,
+html.light .text-slate-500 {
+  color: #547371 !important;
+}
+
+html.light .text-emerald-400,
+html.light .text-emerald-300 {
+  color: #047857 !important;
+}
+
+html.light .text-rose-400,
+html.light .text-rose-300 {
+  color: #be123c !important;
+}
+
+html.light .text-cyan-400,
+html.light .text-cyan-300 {
+  color: #0e7490 !important;
+}
+
+html.light .text-amber-400,
+html.light .text-amber-300 {
+  color: #b45309 !important;
+}
+
+/* Primary Brand Gold CTA override for main action buttons */
+.bg-emerald-500 {
+  background-color: var(--brand-gold) !important;
+}
+
+.hover\:bg-emerald-400:hover {
+  background-color: var(--brand-gold-light) !important;
+}
+
+/* Landing page theme tokens & effects (Dark = Black + Deep Teal + Gold, Light = White + Deep Teal + Gold) */
 .landing-theme {
-  --lp-bg: oklch(14.5% 0.015 248);
-  --lp-fg: oklch(94% 0.012 165);
-  --lp-card: oklch(18.5% 0.019 248);
-  --lp-primary: oklch(78% 0.17 158);
-  --lp-primary-fg: oklch(17% 0.025 158);
-  --lp-secondary: oklch(24.5% 0.023 248);
-  --lp-muted-fg: oklch(69% 0.022 238);
-  --lp-border: oklch(31% 0.022 248);
-  --lp-input: oklch(29% 0.022 248);
-  --lp-cyan: oklch(78% 0.13 195);
-  --lp-rose: oklch(72% 0.17 15);
+  --lp-bg: #000000;
+  --lp-fg: #f4f7f6;
+  --lp-card: #0b1818;
+  --lp-primary: #e89b2d;
+  --lp-primary-fg: #091918;
+  --lp-secondary: #143635;
+  --lp-muted-fg: #8fa8a6;
+  --lp-border: #1e4342;
+  --lp-input: #1e4342;
+  --lp-cyan: #f2ce5b;
+  --lp-rose: #f43f5e;
   background-color: var(--lp-bg);
   color: var(--lp-fg);
   font-family: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+}
+
+html.light .landing-theme {
+  --lp-bg: #ffffff;
+  --lp-fg: #143635;
+  --lp-card: #f6f9f9;
+  --lp-primary: #d98218;
+  --lp-primary-fg: #ffffff;
+  --lp-secondary: #e6efef;
+  --lp-muted-fg: #4b6866;
+  --lp-border: #d2e0df;
+  --lp-input: #c2d4d3;
+  --lp-cyan: #143635;
+  --lp-rose: #e11d48;
 }
 
 .landing-mono {
@@ -39,8 +178,14 @@ body {
 
 .landing-hero {
   background-image:
-    radial-gradient(ellipse at 82% 30%, oklch(78% 0.13 195 / 0.1), transparent 52%),
-    radial-gradient(ellipse at 56% 72%, oklch(78% 0.17 158 / 0.09), transparent 55%);
+    radial-gradient(ellipse at 82% 30%, rgba(20, 54, 53, 0.42), transparent 55%),
+    radial-gradient(ellipse at 56% 72%, rgba(232, 155, 45, 0.14), transparent 55%);
+}
+
+html.light .landing-hero {
+  background-image:
+    radial-gradient(ellipse at 82% 30%, rgba(20, 54, 53, 0.08), transparent 55%),
+    radial-gradient(ellipse at 56% 72%, rgba(232, 155, 45, 0.1), transparent 55%);
 }
 
 .landing-hero::before {
@@ -49,10 +194,10 @@ body {
   inset: 0;
   z-index: -1;
   background-image:
-    linear-gradient(to right, oklch(94% 0.012 165 / 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, oklch(94% 0.012 165 / 0.03) 1px, transparent 1px);
+    linear-gradient(to right, rgba(242, 206, 91, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(242, 206, 91, 0.04) 1px, transparent 1px);
   background-size: 64px 64px;
-  mask-image: radial-gradient(at 70% 38%, oklch(0% 0 0 / 0.7), transparent 70%);
+  mask-image: radial-gradient(at 70% 38%, rgba(0, 0, 0, 0.75), transparent 70%);
   pointer-events: none;
 }
 
@@ -67,10 +212,10 @@ body {
 
 @keyframes preview-shadow {
   0%, 100% {
-    box-shadow: 0 24px 60px -20px oklch(78% 0.17 158 / 0.16);
+    box-shadow: 0 24px 60px -20px rgba(232, 155, 45, 0.18);
   }
   50% {
-    box-shadow: 0 30px 70px -18px oklch(78% 0.17 158 / 0.25);
+    box-shadow: 0 30px 70px -18px rgba(232, 155, 45, 0.28);
   }
 }
 
@@ -86,7 +231,7 @@ body {
 }
 
 .audit-card-glow {
-  background: radial-gradient(circle, oklch(78% 0.17 158 / 0.2), transparent 68%);
+  background: radial-gradient(circle, rgba(232, 155, 45, 0.22), transparent 68%);
   animation: float-preview 7s ease-in-out infinite;
 }
 
@@ -95,28 +240,28 @@ body {
 }
 
 .cta-glow {
-  background: radial-gradient(ellipse at center, oklch(78% 0.17 158 / 0.12), transparent 68%);
+  background: radial-gradient(ellipse at center, rgba(232, 155, 45, 0.16), transparent 68%);
 }
 
 .entrance {
   animation: rise-in 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Custom subtle scrollbars for terminal look */
+/* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #020617;
+  background: var(--brand-bg);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: var(--brand-border);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: var(--brand-gold);
 }

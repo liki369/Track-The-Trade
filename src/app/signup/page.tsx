@@ -4,7 +4,6 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Activity,
   AlertCircle,
   ArrowRight,
   CheckCircle2,
@@ -15,6 +14,8 @@ import {
   User,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import BrandLogo from '@/components/BrandLogo';
+import { ThemeToggle } from '@/components/ThemeProvider';
 
 export default function SignupPage() {
   const router = useRouter();
@@ -95,21 +96,16 @@ export default function SignupPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4 py-12 relative overflow-hidden">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(16,185,129,0.08),transparent_55%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(232,155,45,0.1),transparent_55%)]" />
+      <div className="absolute right-4 top-4 z-20">
+        <ThemeToggle />
+      </div>
 
       <div className="w-full max-w-md relative z-10">
-        <div className="flex items-center justify-center gap-2.5 mb-8">
-          <div className="h-10 w-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-            <Activity className="h-5 w-5" />
-          </div>
-          <div>
-            <span className="text-xl font-bold tracking-tight text-slate-100">
-              TradeEdge
-            </span>
-            <p className="text-xs text-slate-400 font-mono">
-              DISCIPLINE &amp; P&amp;L TERMINAL
-            </p>
-          </div>
+        <div className="flex items-center justify-center mb-8">
+          <Link href="/">
+            <BrandLogo size="lg" subtitle="DISCIPLINE & P&L TERMINAL" />
+          </Link>
         </div>
 
         <div className="bg-slate-900 border border-slate-800 rounded-2xl p-7 shadow-2xl shadow-black/50">

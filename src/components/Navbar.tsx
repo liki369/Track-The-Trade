@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Activity,
   ChevronDown,
   LayoutDashboard,
   ListChecks,
@@ -16,6 +15,8 @@ import {
 import { createClient } from '@/lib/supabase/client';
 import { getInitials } from '@/lib/trading';
 import { useAppContext } from '@/components/AppProvider';
+import BrandLogo from '@/components/BrandLogo';
+import { ThemeToggle } from '@/components/ThemeProvider';
 
 const NAV_ITEMS = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -80,17 +81,10 @@ export default function Navbar() {
             href="/dashboard"
             className="flex items-center gap-2.5 group"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 group-hover:bg-emerald-500/20 transition">
-              <Activity className="h-5 w-5" />
-            </div>
-            <div className="hidden sm:block">
-              <span className="text-base font-bold tracking-tight text-slate-100">
-                TradeEdge
-              </span>
-              <span className="ml-2 rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                {profile?.default_currency ?? 'USD'}
-              </span>
-            </div>
+            <BrandLogo size="md" />
+            <span className="hidden sm:inline-block rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+              {profile?.default_currency ?? 'USD'}
+            </span>
           </Link>
 
           <nav className="hidden md:flex items-center gap-1" aria-label="Main">
@@ -116,8 +110,9 @@ export default function Navbar() {
           </nav>
         </div>
 
-        {/* Right Actions: + Log Trade & Profile Avatar Dropdown */}
+        {/* Right Actions: Theme Toggle, + Log Trade & Profile Avatar Dropdown */}
         <div className="flex items-center gap-3">
+          <ThemeToggle />
           <button
             type="button"
             onClick={openNewTradeModal}

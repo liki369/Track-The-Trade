@@ -14,6 +14,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
+import BrandLogo from '@/components/BrandLogo';
+import { ThemeToggle } from '@/components/ThemeProvider';
 
 interface AuditRuleItem {
   id: string;
@@ -113,21 +115,16 @@ export default function LandingPage({
     <div className="landing-theme min-h-screen flex flex-col">
       {/* Sticky Header */}
       <header className="sticky top-0 z-30 border-b border-[var(--lp-border)]/70 bg-[var(--lp-bg)]/85 backdrop-blur-xl">
-        <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex min-h-16 w-full items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link href="/" className="flex items-center gap-2.5 group">
-            <span className="flex size-8 items-center justify-center rounded-md border border-[var(--lp-primary)]/25 bg-[var(--lp-primary)]/10 text-[var(--lp-primary)] transition group-hover:bg-[var(--lp-primary)]/15">
-              <ChartColumn className="size-[18px]" />
-            </span>
-            <span className="text-sm font-semibold tracking-tight text-[var(--lp-fg)] sm:text-base">
-              RuleEdge Journal
-            </span>
+            <BrandLogo size="md" />
           </Link>
 
           <nav
             aria-label="Main navigation"
             className="flex items-center gap-2 sm:gap-3"
           >
-            <div className="hidden md:flex items-center gap-6 mr-4 text-sm text-[var(--lp-muted-fg)]">
+            <div className="hidden md:flex items-center gap-6 mr-3 text-sm text-[var(--lp-muted-fg)]">
               <a
                 href="#features"
                 className="hover:text-[var(--lp-fg)] transition-colors"
@@ -141,6 +138,8 @@ export default function LandingPage({
                 How It Works
               </a>
             </div>
+
+            <ThemeToggle />
 
             {isAuthenticated ? (
               <Link
@@ -599,15 +598,12 @@ export default function LandingPage({
 
       {/* Footer */}
       <footer className="border-t border-[var(--lp-border)]/70">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-6 text-xs text-[var(--lp-muted-fg)] sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+        <div className="mx-auto flex w-full flex-col gap-3 px-4 py-6 text-xs text-[var(--lp-muted-fg)] sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <Link
             href="/"
             className="inline-flex items-center gap-2 text-[var(--lp-fg)] font-medium"
           >
-            <span className="flex size-6 items-center justify-center rounded border border-[var(--lp-primary)]/25 bg-[var(--lp-primary)]/10 text-[var(--lp-primary)]">
-              <ChartColumn className="size-3.5" />
-            </span>
-            <span>RuleEdge Journal</span>
+            <BrandLogo size="sm" />
           </Link>
           <p>Trade with a plan. Review with clarity.</p>
         </div>
