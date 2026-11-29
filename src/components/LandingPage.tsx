@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -13,6 +13,8 @@ import {
   Plus,
   ShieldCheck,
   Sparkles,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
 import { ThemeToggle } from '@/components/ThemeProvider';
@@ -90,9 +92,22 @@ interface LandingPageProps {
 export default function LandingPage({
   isAuthenticated = false,
 }: LandingPageProps) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [isMuted, setIsMuted] = useState<boolean>(true);
   const [auditRules, setAuditRules] =
     useState<AuditRuleItem[]>(INITIAL_AUDIT_RULES);
   const [positionOz, setPositionOz] = useState<number>(20);
+
+  function toggleAudio() {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    if (videoRef.current) {
+      videoRef.current.muted = nextMuted;
+      if (!nextMuted) {
+        videoRef.current.play().catch(() => {});
+      }
+    }
+  }
 
   const followedCount = auditRules.filter((r) => r.followed).length;
   const adherenceScore = Math.round((followedCount / auditRules.length) * 100);
@@ -172,7 +187,23 @@ export default function LandingPage({
 
       <main className="flex-1">
         {/* Hero Section */}
-        <section className="landing-hero relative isolate border-b border-[var(--lp-border)]/50">
+        <section className="landing-hero relative isolate overflow-hidden border-b border-[var(--lp-border)]/50">
+          {/* Background Hero Video + Music */}
+          <video
+            ref={videoRef}
+            src="/hero-video.mp4"
+            autoPlay
+            loop
+            playsInline
+            muted={isMuted}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-20 h-full w-full object-cover opacity-35"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-[var(--lp-bg)]/80 via-[var(--lp-bg)]/60 to-[var(--lp-bg)]"
+          />
+
           <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-12 lg:px-8 lg:py-24">
             {/* Left Copy */}
             <div className="space-y-6">
@@ -223,6 +254,24 @@ export default function LandingPage({
                     Log In
                   </Link>
                 )}
+                <button
+                  type="button"
+                  onClick={toggleAudio}
+                  aria-label={isMuted ? 'Unmute hero music' : 'Mute hero music'}
+                  className="inline-flex h-11 items-center gap-2 rounded-md border border-[var(--lp-input)] bg-[var(--lp-card)]/90 px-4 text-xs font-semibold text-[var(--lp-fg)] transition hover:border-[var(--lp-primary)] cursor-pointer"
+                >
+                  {isMuted ? (
+                    <>
+                      <VolumeX className="size-4 text-[var(--lp-muted-fg)]" />
+                      <span>Play Music</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="size-4 text-[var(--lp-primary)]" />
+                      <span>Music On</span>
+                    </>
+                  )}
+                </button>
               </div>
 
               <p

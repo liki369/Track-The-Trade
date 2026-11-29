@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { BarChart3, Plus } from 'lucide-react';
 import {
   buildPnlChartBuckets,
@@ -11,6 +11,7 @@ import {
 } from '@/lib/trading';
 import type { TradeDirection, TradeResult } from '@/types/database';
 import { useAppContext } from '@/components/AppProvider';
+import BrandLogo from '@/components/BrandLogo';
 import PnlChart from '@/components/PnlChart';
 
 const TIMEFRAMES: { value: ChartTimeframe; label: string }[] = [
@@ -21,6 +22,7 @@ const TIMEFRAMES: { value: ChartTimeframe; label: string }[] = [
 
 export default function DashboardView() {
   const { profile, strategies, trades, openNewTradeModal } = useAppContext();
+  const logoAnimRef = useRef<HTMLVideoElement>(null);
 
   const [timeframe, setTimeframe] = useState<ChartTimeframe>('month');
   const [strategyId, setStrategyId] = useState<string>('ALL');
@@ -59,10 +61,44 @@ export default function DashboardView() {
     };
   }, [chartPoints, filteredTrades]);
 
+  function handleLogoAnimMetadata() {
+    const video = logoAnimRef.current;
+    if (!video || !Number.isFinite(video.duration)) return;
+    const startAt = Math.max(0, video.duration - 5);
+    video.currentTime = startAt;
+  }
+
+  function handleLogoAnimTimeUpdate() {
+    const video = logoAnimRef.current;
+    if (!video || !Number.isFinite(video.duration)) return;
+    const startAt = Math.max(0, video.duration - 5);
+    if (video.currentTime >= video.duration - 0.08 || video.currentTime < startAt - 0.5) {
+      video.currentTime = startAt;
+    }
+  }
+
   return (
     <div className="space-y-8">
-      {/* Centered Long Log Trade Button */}
-      <div className="flex flex-col items-center justify-center pt-2">
+      {/* Brand Logo + Last 5s Animated Clip */}
+      <div className="flex flex-col items-center justify-center gap-4 pt-1">
+        <div className="flex flex-wrap items-center justify-center gap-5 rounded-2xl border border-slate-800 bg-slate-900 px-5 py-3.5 shadow-lg">
+          <BrandLogo size="lg" subtitle="DISCIPLINE & P&L TERMINAL" />
+          <div className="relative h-16 w-28 overflow-hidden rounded-xl border border-[#E89B2D]/40 bg-[#143635] shadow-inner">
+            <video
+              ref={logoAnimRef}
+              src="/hero-video.mp4"
+              autoPlay
+              muted
+              playsInline
+              onLoadedMetadata={handleLogoAnimMetadata}
+              onTimeUpdate={handleLogoAnimTimeUpdate}
+              aria-label="Track The Trade animated logo"
+              className="h-full w-full object-cover"
+            />
+          </div>
+        </div>
+
+        {/* Centered Long Log Trade Button */}
         <button
           type="button"
           onClick={openNewTradeModal}
