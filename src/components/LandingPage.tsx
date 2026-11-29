@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -14,9 +14,10 @@ import {
   RotateCcw,
   ShieldCheck,
   Sparkles,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
-import LandingIntroOverlay from '@/components/LandingIntroOverlay';
 import { ThemeToggle } from '@/components/ThemeProvider';
 
 interface AuditRuleItem {
@@ -92,15 +93,64 @@ interface LandingPageProps {
 export default function LandingPage({
   isAuthenticated = false,
 }: LandingPageProps) {
-  const [showIntro, setShowIntro] = useState<boolean>(true);
-  const [introKey, setIntroKey] = useState<number>(0);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [needsSoundTap, setNeedsSoundTap] = useState<boolean>(false);
+  const [videoEnded, setVideoEnded] = useState<boolean>(false);
   const [auditRules, setAuditRules] =
     useState<AuditRuleItem[]>(INITIAL_AUDIT_RULES);
   const [positionOz, setPositionOz] = useState<number>(20);
 
-  function handleReplayIntro() {
-    setIntroKey((k) => k + 1);
-    setShowIntro(true);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    let cancelled = false;
+
+    async function playOnceWithSound() {
+      if (!video) return;
+      try {
+        video.muted = false;
+        await video.play();
+        if (!cancelled) {
+          setIsMuted(false);
+          setNeedsSoundTap(false);
+        }
+      } catch {
+        if (cancelled) return;
+        video.muted = true;
+        setIsMuted(true);
+        setNeedsSoundTap(true);
+        video.play().catch(() => {});
+      }
+    }
+
+    playOnceWithSound();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function toggleAudio() {
+    const video = videoRef.current;
+    if (!video) return;
+    const nextMuted = !isMuted;
+    video.muted = nextMuted;
+    setIsMuted(nextMuted);
+    if (!nextMuted) {
+      setNeedsSoundTap(false);
+      video.play().catch(() => {});
+    }
+  }
+
+  function handleReplayVideo() {
+    const video = videoRef.current;
+    if (!video) return;
+    setVideoEnded(false);
+    video.currentTime = 0;
+    video.muted = isMuted;
+    video.play().catch(() => {});
   }
 
   const followedCount = auditRules.filter((r) => r.followed).length;
@@ -122,13 +172,6 @@ export default function LandingPage({
 
   return (
     <div className="landing-theme min-h-screen flex flex-col">
-      {showIntro && (
-        <LandingIntroOverlay
-          key={introKey}
-          onComplete={() => setShowIntro(false)}
-        />
-      )}
-
       {/* Sticky Header */}
       <header className="sticky top-0 z-30 border-b border-[var(--lp-border)]/70 bg-[var(--lp-bg)]/85 backdrop-blur-xl">
         <div className="mx-auto flex min-h-16 w-full items-center justify-between px-4 sm:px-6 lg:px-8">
@@ -187,6 +230,58 @@ export default function LandingPage({
       </header>
 
       <main className="flex-1">
+        {/* First Section: Title Reveal Video Banner */}
+        <section className="relative border-b border-[var(--lp-border)]/60 bg-[#1A4040]">
+          <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+            <div className="relative overflow-hidden rounded-2xl border border-[#E89B2D]/35 bg-black shadow-2xl">
+              <video
+                ref={videoRef}
+                src="/hero-video.mp4"
+                playsInline
+                muted={isMuted}
+                onEnded={() => setVideoEnded(true)}
+                className="w-full max-h-[75vh] object-contain mx-auto"
+              />
+
+              <div className="absolute bottom-4 right-4 flex items-center gap-2.5">
+                {videoEnded ? (
+                  <button
+                    type="button"
+                    onClick={handleReplayVideo}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E89B2D]/60 bg-[#143635]/95 px-4 py-2 text-xs font-semibold text-[#F2CE5B] shadow-lg backdrop-blur transition hover:bg-[#143635] cursor-pointer"
+                  >
+                    <RotateCcw className="size-3.5" />
+                    <span>Replay Video</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={toggleAudio}
+                    aria-label={
+                      isMuted ? 'Unmute video music' : 'Mute video music'
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E89B2D]/60 bg-[#143635]/95 px-4 py-2 text-xs font-semibold text-[#F2CE5B] shadow-lg backdrop-blur transition hover:bg-[#143635] cursor-pointer"
+                  >
+                    {isMuted ? (
+                      <>
+                        <VolumeX className="size-3.5" />
+                        <span>
+                          {needsSoundTap ? 'Tap for Music' : 'Sound Off'}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 className="size-3.5" />
+                        <span>Music On</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </section>
+
         {/* Hero Section */}
         <section className="landing-hero relative isolate overflow-hidden border-b border-[var(--lp-border)]/50">
           <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-12 lg:px-8 lg:py-24">
@@ -625,11 +720,11 @@ export default function LandingPage({
             <p>Trade with a plan. Review with clarity.</p>
             <button
               type="button"
-              onClick={handleReplayIntro}
+              onClick={handleReplayVideo}
               className="inline-flex items-center gap-1.5 rounded-md border border-[var(--lp-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--lp-muted-fg)] hover:border-[var(--lp-primary)] hover:text-[var(--lp-fg)] transition cursor-pointer"
             >
               <RotateCcw className="size-3" />
-              <span>Replay Intro</span>
+              <span>Replay Video</span>
             </button>
           </div>
         </div>
