@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -11,11 +11,12 @@ import {
   ClipboardCheck,
   Minus,
   Plus,
+  RotateCcw,
   ShieldCheck,
   Sparkles,
-  Volume2,
 } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
+import LandingIntroOverlay from '@/components/LandingIntroOverlay';
 import { ThemeToggle } from '@/components/ThemeProvider';
 
 interface AuditRuleItem {
@@ -91,60 +92,15 @@ interface LandingPageProps {
 export default function LandingPage({
   isAuthenticated = false,
 }: LandingPageProps) {
-  const videoRef = useRef<HTMLVideoElement>(null);
   const [showIntro, setShowIntro] = useState<boolean>(true);
-  const [isMuted, setIsMuted] = useState<boolean>(false);
-  const [needsSoundTap, setNeedsSoundTap] = useState<boolean>(false);
+  const [introKey, setIntroKey] = useState<number>(0);
   const [auditRules, setAuditRules] =
     useState<AuditRuleItem[]>(INITIAL_AUDIT_RULES);
   const [positionOz, setPositionOz] = useState<number>(20);
 
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video || !showIntro) return;
-
-    let cancelled = false;
-
-    async function startIntro() {
-      if (!video) return;
-      try {
-        video.muted = false;
-        await video.play();
-        if (!cancelled) {
-          setIsMuted(false);
-          setNeedsSoundTap(false);
-        }
-      } catch {
-        // Browser blocked unmuted autoplay on initial load; play muted and prompt for sound tap
-        if (cancelled) return;
-        video.muted = true;
-        setIsMuted(true);
-        setNeedsSoundTap(true);
-        video.play().catch(() => {});
-      }
-    }
-
-    startIntro();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [showIntro]);
-
-  function handleEnableSound() {
-    const video = videoRef.current;
-    if (!video) return;
-    video.muted = false;
-    setIsMuted(false);
-    setNeedsSoundTap(false);
-    video.play().catch(() => {});
-  }
-
-  function handleSkipIntro() {
-    if (videoRef.current) {
-      videoRef.current.pause();
-    }
-    setShowIntro(false);
+  function handleReplayIntro() {
+    setIntroKey((k) => k + 1);
+    setShowIntro(true);
   }
 
   const followedCount = auditRules.filter((r) => r.followed).length;
@@ -164,48 +120,15 @@ export default function LandingPage({
     setPositionOz((prev) => Math.max(1, Math.min(200, prev + delta)));
   }
 
-  if (showIntro) {
-    return (
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black"
-        role="dialog"
-        aria-label="Track The Trade title reveal"
-      >
-        <video
-          ref={videoRef}
-          src="/hero-video.mp4"
-          playsInline
-          muted={isMuted}
-          onEnded={() => setShowIntro(false)}
-          className="h-full w-full object-contain"
-        />
-
-        <div className="absolute bottom-6 right-6 flex items-center gap-3">
-          {needsSoundTap && (
-            <button
-              type="button"
-              onClick={handleEnableSound}
-              className="inline-flex items-center gap-2 rounded-full border border-[#E89B2D]/60 bg-[#143635]/90 px-4 py-2 text-xs font-semibold text-[#F2CE5B] shadow-lg backdrop-blur transition hover:bg-[#143635] cursor-pointer"
-            >
-              <Volume2 className="size-4" />
-              <span>Tap for Music</span>
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleSkipIntro}
-            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/70 px-4 py-2 text-xs font-semibold text-white/90 backdrop-blur transition hover:border-[#E89B2D]/60 hover:text-[#F2CE5B] cursor-pointer"
-          >
-            <span>Skip Intro</span>
-            <ArrowRight className="size-3.5" />
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="landing-theme min-h-screen flex flex-col">
+      {showIntro && (
+        <LandingIntroOverlay
+          key={introKey}
+          onComplete={() => setShowIntro(false)}
+        />
+      )}
+
       {/* Sticky Header */}
       <header className="sticky top-0 z-30 border-b border-[var(--lp-border)]/70 bg-[var(--lp-bg)]/85 backdrop-blur-xl">
         <div className="mx-auto flex min-h-16 w-full items-center justify-between px-4 sm:px-6 lg:px-8">
@@ -698,7 +621,17 @@ export default function LandingPage({
           >
             <BrandLogo size="sm" />
           </Link>
-          <p>Trade with a plan. Review with clarity.</p>
+          <div className="flex items-center gap-4">
+            <p>Trade with a plan. Review with clarity.</p>
+            <button
+              type="button"
+              onClick={handleReplayIntro}
+              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--lp-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--lp-muted-fg)] hover:border-[var(--lp-primary)] hover:text-[var(--lp-fg)] transition cursor-pointer"
+            >
+              <RotateCcw className="size-3" />
+              <span>Replay Intro</span>
+            </button>
+          </div>
         </div>
       </footer>
     </div>
