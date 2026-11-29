@@ -72,6 +72,7 @@ export default function StrategyFlowCanvas({
     node: FlowNode
   ) {
     if (!canvasRef.current) return;
+    e.stopPropagation();
     const rect = canvasRef.current.getBoundingClientRect();
     const pointerX = e.clientX - rect.left + canvasRef.current.scrollLeft;
     const pointerY = e.clientY - rect.top + canvasRef.current.scrollTop;
@@ -85,6 +86,7 @@ export default function StrategyFlowCanvas({
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
     if (!draggingId || !canvasRef.current) return;
+    e.stopPropagation();
     const rect = canvasRef.current.getBoundingClientRect();
     const pointerX = e.clientX - rect.left + canvasRef.current.scrollLeft;
     const pointerY = e.clientY - rect.top + canvasRef.current.scrollTop;
@@ -373,7 +375,8 @@ export default function StrategyFlowCanvas({
                   onPointerDown={(e) => handlePointerDown(e, node)}
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
-                  className="flex items-center justify-between gap-2 border-b border-slate-800 px-3 py-2 cursor-grab active:cursor-grabbing"
+                  onPointerCancel={handlePointerUp}
+                  className="flex items-center justify-between gap-2 border-b border-slate-800 px-3 py-2.5 touch-none cursor-grab active:cursor-grabbing"
                 >
                   <div className="flex items-center gap-1.5">
                     <GripHorizontal className="h-3.5 w-3.5 text-slate-500" />

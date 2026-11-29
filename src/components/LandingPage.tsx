@@ -94,8 +94,8 @@ export default function LandingPage({
   isAuthenticated = false,
 }: LandingPageProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [isMuted, setIsMuted] = useState<boolean>(false);
-  const [needsSoundTap, setNeedsSoundTap] = useState<boolean>(false);
+  const [isMuted, setIsMuted] = useState<boolean>(true);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
   const [videoEnded, setVideoEnded] = useState<boolean>(false);
   const [auditRules, setAuditRules] =
     useState<AuditRuleItem[]>(INITIAL_AUDIT_RULES);
@@ -107,25 +107,22 @@ export default function LandingPage({
 
     let cancelled = false;
 
-    async function playOnceWithSound() {
+    async function startMobileSafePlayback() {
       if (!video) return;
       try {
-        video.muted = false;
+        video.muted = true;
         await video.play();
         if (!cancelled) {
-          setIsMuted(false);
-          setNeedsSoundTap(false);
+          setIsPaused(false);
         }
       } catch {
-        if (cancelled) return;
-        video.muted = true;
-        setIsMuted(true);
-        setNeedsSoundTap(true);
-        video.play().catch(() => {});
+        if (!cancelled) {
+          setIsPaused(true);
+        }
       }
     }
 
-    playOnceWithSound();
+    startMobileSafePlayback();
 
     return () => {
       cancelled = true;
@@ -138,16 +135,31 @@ export default function LandingPage({
     const nextMuted = !isMuted;
     video.muted = nextMuted;
     setIsMuted(nextMuted);
-    if (!nextMuted) {
-      setNeedsSoundTap(false);
-      video.play().catch(() => {});
+    if (video.paused) {
+      video.play().then(() => setIsPaused(false)).catch(() => {});
     }
+  }
+
+  function handlePlayVideo() {
+    const video = videoRef.current;
+    if (!video) return;
+    video.muted = false;
+    setIsMuted(false);
+    video
+      .play()
+      .then(() => setIsPaused(false))
+      .catch(() => {
+        video.muted = true;
+        setIsMuted(true);
+        video.play().then(() => setIsPaused(false)).catch(() => {});
+      });
   }
 
   function handleReplayVideo() {
     const video = videoRef.current;
     if (!video) return;
     setVideoEnded(false);
+    setIsPaused(false);
     video.currentTime = 0;
     video.muted = isMuted;
     video.play().catch(() => {});
@@ -235,14 +247,27 @@ export default function LandingPage({
           <video
             ref={videoRef}
             src="/hero-video.mp4"
+            poster="/dashboard-banner.jpg"
+            autoPlay
             playsInline
+            preload="auto"
             muted={isMuted}
+            onPlay={() => setIsPaused(false)}
             onEnded={() => setVideoEnded(true)}
             className="block w-full max-h-[82vh] object-cover bg-[#1A4040]"
           />
 
           <div className="absolute bottom-5 right-5 flex items-center gap-2.5">
-            {videoEnded ? (
+            {isPaused && !videoEnded ? (
+              <button
+                type="button"
+                onClick={handlePlayVideo}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E89B2D]/60 bg-[#143635]/95 px-4 py-2 text-xs font-semibold text-[#F2CE5B] shadow-lg backdrop-blur transition hover:bg-[#143635] cursor-pointer"
+              >
+                <Volume2 className="size-3.5" />
+                <span>Play Video</span>
+              </button>
+            ) : videoEnded ? (
               <button
                 type="button"
                 onClick={handleReplayVideo}
@@ -263,9 +288,7 @@ export default function LandingPage({
                 {isMuted ? (
                   <>
                     <VolumeX className="size-3.5" />
-                    <span>
-                      {needsSoundTap ? 'Tap for Music' : 'Sound Off'}
-                    </span>
+                    <span>Tap for Music</span>
                   </>
                 ) : (
                   <>
