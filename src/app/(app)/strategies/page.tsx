@@ -1,15 +1,20 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import { CheckSquare, GitBranch, ListChecks, Plus, Square } from 'lucide-react';
+import { useState } from 'react';
+import Link from 'next/link';
+import {
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  GitBranch,
+  ListChecks,
+} from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import {
   createStrategy,
   deleteStrategy,
   updateStrategy,
 } from '@/lib/db/journal';
-import { getNodeMeta, orderStrategyRulesByFlow } from '@/lib/strategyNodes';
-import { computeAdherenceScore } from '@/lib/trading';
 import type {
   Strategy,
   StrategyNodeKind,
@@ -86,19 +91,34 @@ function createStarterFlow(): FlowNode[] {
   ];
 }
 
-export default function StrategiesPage() {
-  const { userId, strategies, setStrategies, openNewTradeModal } =
-    useAppContext();
+function getInitialEditTarget(strategies: Strategy[]): Strategy | null {
+  if (typeof window === 'undefined') return null;
+  const editId = new URLSearchParams(window.location.search).get('edit');
+  if (!editId) return null;
+  return strategies.find((s) => s.id === editId) ?? null;
+}
 
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [strategyName, setStrategyName] = useState<string>('Untitled Strategy');
-  const [isActive, setIsActive] = useState<boolean>(true);
-  const [nodes, setNodes] = useState<FlowNode[]>(() => createStarterFlow());
+export default function StrategiesPage() {
+  const { userId, strategies, setStrategies } = useAppContext();
+
+  const [initialTarget] = useState<Strategy | null>(() =>
+    getInitialEditTarget(strategies)
+  );
+  const [studioCollapsed, setStudioCollapsed] = useState<boolean>(false);
+  const [editingId, setEditingId] = useState<string | null>(
+    () => initialTarget?.id ?? null
+  );
+  const [strategyName, setStrategyName] = useState<string>(
+    () => initialTarget?.name ?? 'Untitled Strategy'
+  );
+  const [isActive, setIsActive] = useState<boolean>(
+    () => initialTarget?.is_active ?? true
+  );
+  const [nodes, setNodes] = useState<FlowNode[]>(() =>
+    initialTarget ? toFlowNodes(initialTarget.rules) : createStarterFlow()
+  );
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
-  const [checkedRuleIds, setCheckedRuleIds] = useState<Record<string, boolean>>(
-    {}
-  );
 
   const [logs, setLogs] = useState<TerminalLogEntry[]>([
     {
@@ -431,69 +451,60 @@ export default function StrategiesPage() {
     );
   }
 
-  const checklistStrategy = useMemo(
-    () => strategies.find((s) => s.id === editingId) ?? strategies[0] ?? null,
-    [strategies, editingId]
-  );
-
-  const orderedChecklistFlow = useMemo(
-    () =>
-      checklistStrategy ? orderStrategyRulesByFlow(checklistStrategy.rules) : [],
-    [checklistStrategy]
-  );
-
-  const trackableRules = useMemo(
-    () => orderedChecklistFlow.filter((r) => r.kind !== 'note'),
-    [orderedChecklistFlow]
-  );
-
-  const liveChecklistScore = useMemo(() => {
-    if (trackableRules.length === 0) return 100;
-    return computeAdherenceScore(
-      trackableRules.map((r) => ({
-        id: r.id,
-        label: r.label,
-        followed: Boolean(checkedRuleIds[r.id]),
-      }))
-    );
-  }, [trackableRules, checkedRuleIds]);
-
-  const followedChecklistCount = useMemo(
-    () => trackableRules.filter((r) => Boolean(checkedRuleIds[r.id])).length,
-    [trackableRules, checkedRuleIds]
-  );
-
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-100">
-          Strategy Flowchart Studio
-        </h1>
-        <p className="text-sm text-slate-400 mt-1">
-          Build IF / THEN / ELSE decision trees on the 2D graph plane and manage strategies from the terminal below.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-100">
+            Strategy Flowchart Studio
+          </h1>
+          <p className="text-sm text-slate-400 mt-1">
+            Build decision trees on the 2D graph plane and manage strategies from the terminal below.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setStudioCollapsed((prev) => !prev)}
+          aria-expanded={!studioCollapsed}
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900 hover:border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-200 transition cursor-pointer"
+        >
+          {studioCollapsed ? (
+            <>
+              <ChevronDown className="h-4 w-4 text-emerald-400" />
+              Expand Studio
+            </>
+          ) : (
+            <>
+              <ChevronUp className="h-4 w-4 text-slate-400" />
+              Collapse Studio
+            </>
+          )}
+        </button>
       </div>
 
       {/* 2D Flowchart Plane + Command Terminal */}
-      <div>
-        <StrategyFlowCanvas
-          strategyName={strategyName}
-          isActive={isActive}
-          isDirty={isDirty}
-          nodes={nodes}
-          onChangeNodes={handleChangeNodes}
-          onAddNode={(kind, parentId, branch) =>
-            handleAddNode(kind, parentId, branch)
-          }
-        />
-        <StrategyTerminal
-          logs={logs}
-          busy={busy}
-          onExecute={handleCommand}
-        />
-      </div>
+      {!studioCollapsed && (
+        <div>
+          <StrategyFlowCanvas
+            strategyName={strategyName}
+            isActive={isActive}
+            isDirty={isDirty}
+            nodes={nodes}
+            onChangeNodes={handleChangeNodes}
+            onAddNode={(kind, parentId, branch) =>
+              handleAddNode(kind, parentId, branch)
+            }
+          />
+          <StrategyTerminal
+            logs={logs}
+            busy={busy}
+            onExecute={handleCommand}
+          />
+        </div>
+      )}
 
-      {/* Saved Strategies Quick Loader */}
+      {/* Saved Strategies (Each opens its dedicated Flowchart Checklist page) */}
       <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -503,7 +514,7 @@ export default function StrategiesPage() {
             </h2>
           </div>
           <span className="text-xs text-slate-500">
-            Click any card to load onto the 2D plane
+            Click any strategy to open its Flowchart Checklist page
           </span>
         </div>
 
@@ -514,25 +525,19 @@ export default function StrategiesPage() {
           </p>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {strategies.map((strategy, idx) => {
-              const isSelected = editingId === strategy.id;
-              return (
-                <button
-                  key={strategy.id}
-                  type="button"
-                  onClick={() => loadStrategy(strategy)}
-                  className={`text-left rounded-xl border p-3.5 transition cursor-pointer ${
-                    isSelected
-                      ? 'border-emerald-500/60 bg-emerald-500/10'
-                      : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-sm font-semibold text-slate-100">
-                      {idx + 1}. {strategy.name}
-                    </span>
+            {strategies.map((strategy, idx) => (
+              <Link
+                key={strategy.id}
+                href={`/strategies/${strategy.id}`}
+                className="group block rounded-xl border border-slate-800 bg-slate-950/70 p-4 hover:border-emerald-500/50 hover:bg-slate-950 transition"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate text-sm font-semibold text-slate-100 group-hover:text-emerald-300 transition">
+                    {idx + 1}. {strategy.name}
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                         strategy.is_active
                           ? 'bg-emerald-500/15 text-emerald-400'
                           : 'bg-slate-800 text-slate-400'
@@ -540,153 +545,23 @@ export default function StrategiesPage() {
                     >
                       {strategy.is_active ? 'Active' : 'Paused'}
                     </span>
+                    <ExternalLink className="h-3.5 w-3.5 text-slate-500 group-hover:text-emerald-400 transition" />
                   </div>
-                  <div className="mt-2 flex items-center gap-1.5 text-[11px] font-mono text-slate-400">
+                </div>
+                <div className="mt-2 flex items-center justify-between text-[11px] font-mono text-slate-400">
+                  <span className="inline-flex items-center gap-1.5">
                     <GitBranch className="h-3 w-3 text-cyan-400" />
-                    <span>{strategy.rules?.length ?? 0} flowchart nodes</span>
-                  </div>
-                </button>
-              );
-            })}
+                    {strategy.rules?.length ?? 0} flowchart nodes
+                  </span>
+                  <span className="text-emerald-400/80 group-hover:text-emerald-400">
+                    Open Flow →
+                  </span>
+                </div>
+              </Link>
+            ))}
           </div>
         )}
       </div>
-
-      {/* Saved Strategy Flow Checklist (Track Strategy Adherence) */}
-      {checklistStrategy && orderedChecklistFlow.length > 0 && (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-semibold text-slate-100">
-                Flow Checklist: {checklistStrategy.name}
-              </h2>
-              <p className="text-xs text-slate-400">
-                Check off each rule node in your saved flow to verify adherence before or during a trade.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {trackableRules.length > 0 && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next: Record<string, boolean> = {};
-                      for (const r of trackableRules) next[r.id] = true;
-                      setCheckedRuleIds((prev) => ({ ...prev, ...next }));
-                    }}
-                    className="text-xs text-emerald-400 hover:text-emerald-300 cursor-pointer"
-                  >
-                    Check All
-                  </button>
-                  <span className="text-slate-700">|</span>
-                  <button
-                    type="button"
-                    onClick={() => setCheckedRuleIds({})}
-                    className="text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
-                  >
-                    Reset
-                  </button>
-                  <span
-                    className={`ml-1 rounded-lg border px-2.5 py-1 text-xs font-mono font-semibold ${
-                      liveChecklistScore === 100
-                        ? 'border-emerald-500/30 bg-emerald-500/15 text-emerald-400'
-                        : liveChecklistScore >= 50
-                        ? 'border-amber-500/30 bg-amber-500/15 text-amber-300'
-                        : 'border-rose-500/30 bg-rose-500/15 text-rose-400'
-                    }`}
-                  >
-                    {followedChecklistCount}/{trackableRules.length} (
-                    {liveChecklistScore}%)
-                  </span>
-                </>
-              )}
-              <button
-                type="button"
-                onClick={openNewTradeModal}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-3 py-1.5 text-xs font-semibold text-slate-950 transition cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
-                Log Trade
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-            {orderedChecklistFlow.map((rule, idx) => {
-              const meta = getNodeMeta(rule.kind);
-              const Icon = meta.icon;
-
-              if (rule.kind === 'note') {
-                return (
-                  <div
-                    key={rule.id}
-                    className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/60 px-3.5 py-2.5 text-xs text-slate-300"
-                  >
-                    <span
-                      className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase ${meta.badge}`}
-                    >
-                      <Icon className="h-2.5 w-2.5" />
-                      {meta.label}
-                    </span>
-                    <p className="whitespace-pre-wrap break-words leading-relaxed">
-                      {rule.label}
-                    </p>
-                  </div>
-                );
-              }
-
-              const isChecked = Boolean(checkedRuleIds[rule.id]);
-              return (
-                <button
-                  key={rule.id}
-                  type="button"
-                  onClick={() =>
-                    setCheckedRuleIds((prev) => ({
-                      ...prev,
-                      [rule.id]: !prev[rule.id],
-                    }))
-                  }
-                  className={`flex items-start gap-3 rounded-xl border px-3.5 py-2.5 text-left transition cursor-pointer ${
-                    isChecked
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-100'
-                      : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700'
-                  }`}
-                >
-                  {isChecked ? (
-                    <CheckSquare className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
-                  ) : (
-                    <Square className="h-4 w-4 shrink-0 mt-0.5 text-slate-500" />
-                  )}
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] text-slate-500">
-                        #{idx + 1}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase ${meta.badge}`}
-                      >
-                        <Icon className="h-2.5 w-2.5" />
-                        {meta.label}
-                      </span>
-                    </div>
-                    <p className="whitespace-pre-wrap break-words text-xs leading-relaxed">
-                      {rule.label}
-                    </p>
-                  </div>
-                  <span
-                    className={`shrink-0 mt-0.5 font-mono text-[10px] uppercase ${
-                      isChecked ? 'text-emerald-400' : 'text-slate-500'
-                    }`}
-                  >
-                    {isChecked ? 'Followed' : 'Pending'}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
