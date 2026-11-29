@@ -231,54 +231,50 @@ export default function LandingPage({
 
       <main className="flex-1">
         {/* First Section: Title Reveal Video Banner */}
-        <section className="relative border-b border-[var(--lp-border)]/60 bg-[#1A4040]">
-          <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-            <div className="relative overflow-hidden rounded-2xl border border-[#E89B2D]/35 bg-black shadow-2xl">
-              <video
-                ref={videoRef}
-                src="/hero-video.mp4"
-                playsInline
-                muted={isMuted}
-                onEnded={() => setVideoEnded(true)}
-                className="w-full max-h-[75vh] object-contain mx-auto"
-              />
+        <section className="relative w-full overflow-hidden border-b border-[var(--lp-border)]/60 bg-[#1A4040]">
+          <video
+            ref={videoRef}
+            src="/hero-video.mp4"
+            playsInline
+            muted={isMuted}
+            onEnded={() => setVideoEnded(true)}
+            className="block w-full max-h-[82vh] object-cover bg-[#1A4040]"
+          />
 
-              <div className="absolute bottom-4 right-4 flex items-center gap-2.5">
-                {videoEnded ? (
-                  <button
-                    type="button"
-                    onClick={handleReplayVideo}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E89B2D]/60 bg-[#143635]/95 px-4 py-2 text-xs font-semibold text-[#F2CE5B] shadow-lg backdrop-blur transition hover:bg-[#143635] cursor-pointer"
-                  >
-                    <RotateCcw className="size-3.5" />
-                    <span>Replay Video</span>
-                  </button>
+          <div className="absolute bottom-5 right-5 flex items-center gap-2.5">
+            {videoEnded ? (
+              <button
+                type="button"
+                onClick={handleReplayVideo}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E89B2D]/60 bg-[#143635]/95 px-4 py-2 text-xs font-semibold text-[#F2CE5B] shadow-lg backdrop-blur transition hover:bg-[#143635] cursor-pointer"
+              >
+                <RotateCcw className="size-3.5" />
+                <span>Replay Video</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={toggleAudio}
+                aria-label={
+                  isMuted ? 'Unmute video music' : 'Mute video music'
+                }
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E89B2D]/60 bg-[#143635]/95 px-4 py-2 text-xs font-semibold text-[#F2CE5B] shadow-lg backdrop-blur transition hover:bg-[#143635] cursor-pointer"
+              >
+                {isMuted ? (
+                  <>
+                    <VolumeX className="size-3.5" />
+                    <span>
+                      {needsSoundTap ? 'Tap for Music' : 'Sound Off'}
+                    </span>
+                  </>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={toggleAudio}
-                    aria-label={
-                      isMuted ? 'Unmute video music' : 'Mute video music'
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E89B2D]/60 bg-[#143635]/95 px-4 py-2 text-xs font-semibold text-[#F2CE5B] shadow-lg backdrop-blur transition hover:bg-[#143635] cursor-pointer"
-                  >
-                    {isMuted ? (
-                      <>
-                        <VolumeX className="size-3.5" />
-                        <span>
-                          {needsSoundTap ? 'Tap for Music' : 'Sound Off'}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Volume2 className="size-3.5" />
-                        <span>Music On</span>
-                      </>
-                    )}
-                  </button>
+                  <>
+                    <Volume2 className="size-3.5" />
+                    <span>Music On</span>
+                  </>
                 )}
-              </div>
-            </div>
+              </button>
+            )}
           </div>
         </section>
 
