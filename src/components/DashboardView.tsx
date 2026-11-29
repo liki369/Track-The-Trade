@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
+import Image from 'next/image';
 import { BarChart3, Plus } from 'lucide-react';
 import {
   buildPnlChartBuckets,
@@ -21,7 +22,6 @@ const TIMEFRAMES: { value: ChartTimeframe; label: string }[] = [
 
 export default function DashboardView() {
   const { profile, strategies, trades, openNewTradeModal } = useAppContext();
-  const logoAnimRef = useRef<HTMLVideoElement>(null);
 
   const [timeframe, setTimeframe] = useState<ChartTimeframe>('month');
   const [strategyId, setStrategyId] = useState<string>('ALL');
@@ -60,36 +60,17 @@ export default function DashboardView() {
     };
   }, [chartPoints, filteredTrades]);
 
-  function handleLogoAnimMetadata() {
-    const video = logoAnimRef.current;
-    if (!video || !Number.isFinite(video.duration)) return;
-    const startAt = Math.max(0, video.duration - 10);
-    video.currentTime = startAt;
-  }
-
-  function handleLogoAnimTimeUpdate() {
-    const video = logoAnimRef.current;
-    if (!video || !Number.isFinite(video.duration)) return;
-    const startAt = Math.max(0, video.duration - 10);
-    if (video.currentTime >= video.duration - 0.08 || video.currentTime < startAt - 0.5) {
-      video.currentTime = startAt;
-    }
-  }
-
   return (
     <div className="space-y-8">
-      {/* Top-Section Full-Width Last 10s Logo Animation (Muted) */}
+      {/* Top-Section Full-Width Enhanced Track The Trade Banner */}
       <div className="relative w-full overflow-hidden rounded-2xl border border-[#1E4342] bg-[#1A4040] shadow-xl">
-        <video
-          ref={logoAnimRef}
-          src="/hero-video.mp4"
-          autoPlay
-          muted
-          playsInline
-          onLoadedMetadata={handleLogoAnimMetadata}
-          onTimeUpdate={handleLogoAnimTimeUpdate}
-          aria-label="Track The Trade animated logo banner"
-          className="block w-full max-h-[420px] object-cover bg-[#1A4040]"
+        <Image
+          src="/dashboard-banner.jpg"
+          alt="Track The Trade — Analyze. Track. Trade."
+          width={1920}
+          height={1080}
+          priority
+          className="block w-full max-h-[420px] object-cover"
         />
       </div>
 
