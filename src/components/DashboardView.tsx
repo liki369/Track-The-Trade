@@ -62,15 +62,16 @@ export default function DashboardView() {
 
   return (
     <div className="space-y-8">
-      {/* Top-Section Full-Width Enhanced Track The Trade Banner */}
-      <div className="relative w-full overflow-hidden rounded-2xl border border-[#1E4342] bg-[#1A4040] shadow-xl">
+      {/* Top-Section Track The Trade Banner (unresized, blended background) */}
+      <div className="relative w-full overflow-hidden rounded-2xl border border-[#1E4342] bg-[#0E3D3D] shadow-xl flex items-center justify-center">
         <Image
           src="/dashboard-banner.jpg"
           alt="Track The Trade — Analyze. Track. Trade."
-          width={1920}
-          height={1080}
+          width={1024}
+          height={576}
+          unoptimized
           priority
-          className="block w-full max-h-[420px] object-cover"
+          className="block h-auto w-auto max-w-full max-h-[420px] object-contain"
         />
       </div>
 
