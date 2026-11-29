@@ -13,7 +13,14 @@ export interface Profile {
   updated_at?: string;
 }
 
-export type StrategyNodeKind = 'if' | 'then' | 'else';
+export type StrategyNodeKind =
+  | 'if'
+  | 'then'
+  | 'else'
+  | 'and_or'
+  | 'wait'
+  | 'invalidate'
+  | 'risk';
 
 export interface StrategyRule {
   id: string;
@@ -22,7 +29,7 @@ export interface StrategyRule {
   x?: number;
   y?: number;
   parentId?: string | null;
-  branch?: 'then' | 'else' | null;
+  branch?: StrategyNodeKind | null;
 }
 
 export interface Strategy {
@@ -40,6 +47,7 @@ export interface RuleAuditItem {
   id: string;
   label: string;
   followed: boolean;
+  kind?: StrategyNodeKind;
 }
 
 export interface Trade {

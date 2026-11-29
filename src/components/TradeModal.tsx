@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { createTrade, updateTrade } from '@/lib/db/journal';
+import { getNodeMeta } from '@/lib/strategyNodes';
 import { computeAdherenceScore, sortTradesByDateDesc } from '@/lib/trading';
 import type {
   RuleAuditItem,
@@ -92,6 +93,7 @@ export default function TradeModal({
           id: r.id,
           label: r.label,
           followed: false,
+          kind: r.kind,
         }))
       : [];
   });
@@ -110,6 +112,7 @@ export default function TradeModal({
         id: rule.id,
         label: rule.label,
         followed: false,
+        kind: rule.kind,
       }))
     );
   }
@@ -387,32 +390,48 @@ export default function TradeModal({
               </p>
             ) : (
               <div className="space-y-2">
-                {ruleAudit.map((rule) => (
-                  <button
-                    key={rule.id}
-                    type="button"
-                    onClick={() => toggleRule(rule.id)}
-                    className={`w-full flex items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm transition cursor-pointer ${
-                      rule.followed
-                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-100'
-                        : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700'
-                    }`}
-                  >
-                    {rule.followed ? (
-                      <CheckSquare className="h-4 w-4 shrink-0 text-emerald-400" />
-                    ) : (
-                      <Square className="h-4 w-4 shrink-0 text-slate-500" />
-                    )}
-                    <span className="flex-1">{rule.label}</span>
-                    <span
-                      className={`text-[11px] font-mono uppercase ${
-                        rule.followed ? 'text-emerald-400' : 'text-rose-400'
+                {ruleAudit.map((rule) => {
+                  const meta = rule.kind ? getNodeMeta(rule.kind) : null;
+                  const NodeIcon = meta?.icon;
+                  return (
+                    <button
+                      key={rule.id}
+                      type="button"
+                      onClick={() => toggleRule(rule.id)}
+                      className={`w-full flex items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm transition cursor-pointer ${
+                        rule.followed
+                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-100'
+                          : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700'
                       }`}
                     >
-                      {rule.followed ? 'Followed' : 'Broken'}
-                    </span>
-                  </button>
-                ))}
+                      {rule.followed ? (
+                        <CheckSquare className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
+                      ) : (
+                        <Square className="h-4 w-4 shrink-0 mt-0.5 text-slate-500" />
+                      )}
+                      <div className="flex-1 min-w-0 space-y-1">
+                        {meta && NodeIcon && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase ${meta.badge}`}
+                          >
+                            <NodeIcon className="h-2.5 w-2.5" />
+                            {meta.label}
+                          </span>
+                        )}
+                        <p className="whitespace-pre-wrap text-sm leading-snug">
+                          {rule.label}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 mt-0.5 text-[11px] font-mono uppercase ${
+                          rule.followed ? 'text-emerald-400' : 'text-rose-400'
+                        }`}
+                      >
+                        {rule.followed ? 'Followed' : 'Violated'}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>

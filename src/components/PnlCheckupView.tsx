@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { deleteTrade } from '@/lib/db/journal';
+import { getNodeMeta } from '@/lib/strategyNodes';
 import {
   buildLast100DaysData,
   computeTradeKpis,
@@ -25,7 +26,7 @@ import {
   formatSignedCurrency,
   type TradeFilterOptions,
 } from '@/lib/trading';
-import type { Trade, TradeResult } from '@/types/journal';
+import type { StrategyNodeKind, Trade, TradeResult } from '@/types/journal';
 import { useAppContext } from '@/components/AppProvider';
 import PnlChart from '@/components/PnlChart';
 
@@ -80,6 +81,30 @@ export default function PnlCheckupView({
     }
     return { profitDays, lossDays };
   }, [last100Days]);
+
+  const violatedRuleStats = useMemo(() => {
+    const counts = new Map<
+      string,
+      { label: string; kind?: StrategyNodeKind; count: number }
+    >();
+    for (const trade of filteredTrades) {
+      for (const rule of trade.rule_audit ?? []) {
+        if (!rule.followed) {
+          const key = `${rule.kind ?? 'rule'}::${rule.label}`;
+          const existing = counts.get(key) ?? {
+            label: rule.label,
+            kind: rule.kind,
+            count: 0,
+          };
+          existing.count += 1;
+          counts.set(key, existing);
+        }
+      }
+    }
+    return Array.from(counts.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 6);
+  }, [filteredTrades]);
 
   function toggleExpand(tradeId: string) {
     setExpandedTradeIds((prev) => ({
@@ -238,6 +263,52 @@ export default function PnlCheckupView({
           </p>
         </div>
       </div>
+
+      {/* Violated Rule Nodes Analytics Summary */}
+      {violatedRuleStats.length > 0 && (
+        <div className="rounded-2xl border border-rose-500/25 bg-slate-900 p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <XCircle className="h-4 w-4 text-rose-400" />
+              <h2 className="text-sm font-semibold text-slate-100">
+                Most Violated Rule Nodes
+              </h2>
+            </div>
+            <span className="text-xs text-slate-500">
+              Across {filteredTrades.length} filtered{' '}
+              {filteredTrades.length === 1 ? 'trade' : 'trades'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {violatedRuleStats.map((item, idx) => {
+              const meta = item.kind ? getNodeMeta(item.kind) : null;
+              return (
+                <div
+                  key={`${item.label}-${idx}`}
+                  className="flex items-start justify-between gap-2 rounded-xl border border-rose-500/20 bg-rose-500/5 px-3 py-2.5 text-xs"
+                >
+                  <div className="min-w-0 space-y-1">
+                    {meta && (
+                      <span
+                        className={`inline-flex rounded border px-1.5 py-0.5 text-[9px] font-bold font-mono uppercase ${meta.badge}`}
+                      >
+                        {meta.label}
+                      </span>
+                    )}
+                    <p className="text-slate-200 whitespace-pre-wrap break-words">
+                      {item.label}
+                    </p>
+                  </div>
+                  <span className="shrink-0 rounded-md bg-rose-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-rose-300">
+                    {item.count}x
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Last 100 Days Visualization Chart & Profit/Loss Day Boxes Grid */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
@@ -502,15 +573,27 @@ export default function PnlCheckupView({
                           {formatSignedCurrency(pnl, currency)}
                         </td>
                         <td className="py-3.5 px-3 text-right whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-mono font-semibold ${
-                              isDisciplined
-                                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                                : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
-                            }`}
-                          >
-                            {Number(trade.adherence_score).toFixed(0)}%
-                          </span>
+                          <div className="inline-flex flex-col items-end gap-0.5">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-mono font-semibold ${
+                                isDisciplined
+                                  ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                                  : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                              }`}
+                            >
+                              {Number(trade.adherence_score).toFixed(0)}%
+                            </span>
+                            {!isDisciplined &&
+                              Array.isArray(trade.rule_audit) && (
+                                <span className="text-[10px] font-mono text-rose-400">
+                                  {
+                                    trade.rule_audit.filter((r) => !r.followed)
+                                      .length
+                                  }{' '}
+                                  violated
+                                </span>
+                              )}
+                          </div>
                         </td>
                         <td
                           className="py-3.5 pl-3 pr-4 text-right whitespace-nowrap"
@@ -588,31 +671,59 @@ export default function PnlCheckupView({
 
                               {/* Rule Audit Breakdown */}
                               <div className="lg:col-span-7 space-y-2.5">
-                                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                                  Rule Audit Breakdown
-                                </h4>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                                    Rule Audit Breakdown
+                                  </h4>
+                                  {Array.isArray(trade.rule_audit) &&
+                                    trade.rule_audit.some((r) => !r.followed) && (
+                                      <span className="text-[11px] font-mono text-rose-400">
+                                        Violated:{' '}
+                                        {trade.rule_audit
+                                          .filter((r) => !r.followed)
+                                          .map((r) => r.label)
+                                          .join(' · ')}
+                                      </span>
+                                    )}
+                                </div>
                                 {trade.rule_audit &&
                                 trade.rule_audit.length > 0 ? (
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                    {trade.rule_audit.map((rule) => (
-                                      <div
-                                        key={rule.id}
-                                        className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs ${
-                                          rule.followed
-                                            ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-                                            : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
-                                        }`}
-                                      >
-                                        {rule.followed ? (
-                                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-                                        ) : (
-                                          <XCircle className="h-4 w-4 shrink-0 text-rose-400" />
-                                        )}
-                                        <span className="flex-1">
-                                          {rule.label}
-                                        </span>
-                                      </div>
-                                    ))}
+                                    {trade.rule_audit.map((rule) => {
+                                      const meta = rule.kind
+                                        ? getNodeMeta(rule.kind)
+                                        : null;
+                                      const NodeIcon = meta?.icon;
+                                      return (
+                                        <div
+                                          key={rule.id}
+                                          className={`flex items-start gap-2.5 rounded-xl border px-3 py-2 text-xs ${
+                                            rule.followed
+                                              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+                                              : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+                                          }`}
+                                        >
+                                          {rule.followed ? (
+                                            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
+                                          ) : (
+                                            <XCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
+                                          )}
+                                          <div className="flex-1 min-w-0 space-y-1">
+                                            {meta && NodeIcon && (
+                                              <span
+                                                className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[9px] font-bold font-mono uppercase ${meta.badge}`}
+                                              >
+                                                <NodeIcon className="h-2.5 w-2.5" />
+                                                {meta.label}
+                                              </span>
+                                            )}
+                                            <p className="whitespace-pre-wrap break-words">
+                                              {rule.label}
+                                            </p>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
                                   </div>
                                 ) : (
                                   <p className="text-xs text-slate-500 italic">

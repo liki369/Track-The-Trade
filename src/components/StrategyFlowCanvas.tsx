@@ -9,6 +9,11 @@ import {
   Trash2,
   Unlink,
 } from 'lucide-react';
+import {
+  STRATEGY_NODE_KINDS,
+  STRATEGY_NODE_META,
+  getNodeMeta,
+} from '@/lib/strategyNodes';
 import type { StrategyNodeKind, StrategyRule } from '@/types/journal';
 
 export interface FlowNode extends StrategyRule {
@@ -16,7 +21,7 @@ export interface FlowNode extends StrategyRule {
   x: number;
   y: number;
   parentId: string | null;
-  branch: 'then' | 'else' | null;
+  branch: StrategyNodeKind | null;
 }
 
 interface StrategyFlowCanvasProps {
@@ -28,47 +33,14 @@ interface StrategyFlowCanvasProps {
   onAddNode: (
     kind: StrategyNodeKind,
     parentId?: string | null,
-    branch?: 'then' | 'else' | null
+    branch?: StrategyNodeKind | null
   ) => void;
 }
 
-const NODE_WIDTH = 236;
-const NODE_HEIGHT = 132;
-const CANVAS_WIDTH = 1280;
-const CANVAS_HEIGHT = 680;
-
-const KIND_STYLES: Record<
-  StrategyNodeKind,
-  {
-    badge: string;
-    border: string;
-    glow: string;
-    label: string;
-    placeholder: string;
-  }
-> = {
-  if: {
-    badge: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40',
-    border: 'border-cyan-500/40',
-    glow: 'shadow-cyan-500/10',
-    label: 'IF',
-    placeholder: 'Condition (e.g. 1H zone retest)',
-  },
-  then: {
-    badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-    border: 'border-emerald-500/40',
-    glow: 'shadow-emerald-500/10',
-    label: 'THEN',
-    placeholder: 'Action (e.g. Enter Long + hard SL)',
-  },
-  else: {
-    badge: 'bg-rose-500/15 text-rose-300 border-rose-500/40',
-    border: 'border-rose-500/40',
-    glow: 'shadow-rose-500/10',
-    label: 'ELSE',
-    placeholder: 'Fallback (e.g. Skip setup & wait)',
-  },
-};
+const NODE_WIDTH = 256;
+const NODE_HEIGHT = 166;
+const CANVAS_WIDTH = 1400;
+const CANVAS_HEIGHT = 760;
 
 export default function StrategyFlowCanvas({
   strategyName,
@@ -83,7 +55,7 @@ export default function StrategyFlowCanvas({
   const dragOffsetRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const [linkingFrom, setLinkingFrom] = useState<{
     sourceId: string;
-    branch: 'then' | 'else';
+    branch: StrategyNodeKind;
   } | null>(null);
 
   function handlePointerDown(
@@ -209,36 +181,28 @@ export default function StrategyFlowCanvas({
               )}
             </div>
             <p className="text-[11px] text-slate-400">
-              Drag boxes on the 2D plane, link IF → THEN / ELSE branches, and use the terminal below to rename, save, create, or delete.
+              Drag boxes on the 2D plane, connect IF / THEN / ELSE / AND-OR / WAIT / INVALIDATE / RISK nodes, and use the terminal below.
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onAddNode('if')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 hover:bg-cyan-500/20 px-3 py-1.5 text-xs font-semibold text-cyan-300 transition cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            IF
-          </button>
-          <button
-            type="button"
-            onClick={() => onAddNode('then')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            THEN
-          </button>
-          <button
-            type="button"
-            onClick={() => onAddNode('else')}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-300 transition cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            ELSE
-          </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {STRATEGY_NODE_KINDS.map((kind) => {
+            const meta = STRATEGY_NODE_META[kind];
+            const Icon = meta.icon;
+            return (
+              <button
+                key={kind}
+                type="button"
+                onClick={() => onAddNode(kind)}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition hover:brightness-125 cursor-pointer ${meta.badge}`}
+              >
+                <Plus className="h-3 w-3" />
+                <Icon className="h-3 w-3" />
+                <span>{meta.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -247,8 +211,10 @@ export default function StrategyFlowCanvas({
         <div className="flex items-center justify-between gap-3 border-b border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-xs text-cyan-200">
           <span>
             Linking{' '}
-            <strong className="uppercase">{linkingFrom.branch}</strong> branch
-            from{' '}
+            <strong className="uppercase">
+              {getNodeMeta(linkingFrom.branch).label}
+            </strong>{' '}
+            branch from{' '}
             <span className="font-mono">
               {nodeMap.get(linkingFrom.sourceId)?.label || 'selected node'}
             </span>
@@ -267,7 +233,7 @@ export default function StrategyFlowCanvas({
       {/* 2D Graph Background Plane */}
       <div
         ref={canvasRef}
-        className="relative h-[500px] w-full overflow-auto bg-slate-950 select-none"
+        className="relative h-[540px] w-full overflow-auto bg-slate-950 select-none"
         style={{
           backgroundImage: `
             linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
@@ -289,36 +255,22 @@ export default function StrategyFlowCanvas({
             className="pointer-events-none absolute inset-0"
           >
             <defs>
-              <marker
-                id="arrow-then"
-                markerWidth="8"
-                markerHeight="8"
-                refX="7"
-                refY="4"
-                orient="auto"
-              >
-                <path d="M0,0 L8,4 L0,8 Z" fill="#10b981" />
-              </marker>
-              <marker
-                id="arrow-else"
-                markerWidth="8"
-                markerHeight="8"
-                refX="7"
-                refY="4"
-                orient="auto"
-              >
-                <path d="M0,0 L8,4 L0,8 Z" fill="#f43f5e" />
-              </marker>
-              <marker
-                id="arrow-default"
-                markerWidth="8"
-                markerHeight="8"
-                refX="7"
-                refY="4"
-                orient="auto"
-              >
-                <path d="M0,0 L8,4 L0,8 Z" fill="#22d3ee" />
-              </marker>
+              {STRATEGY_NODE_KINDS.map((kind) => {
+                const meta = STRATEGY_NODE_META[kind];
+                return (
+                  <marker
+                    key={`marker-${kind}`}
+                    id={`arrow-${kind}`}
+                    markerWidth="8"
+                    markerHeight="8"
+                    refX="7"
+                    refY="4"
+                    orient="auto"
+                  >
+                    <path d="M0,0 L8,4 L0,8 Z" fill={meta.stroke} />
+                  </marker>
+                );
+              })}
             </defs>
 
             {nodes.map((node) => {
@@ -326,64 +278,52 @@ export default function StrategyFlowCanvas({
               const parent = nodeMap.get(node.parentId);
               if (!parent) return null;
 
+              const branchMeta = getNodeMeta(node.branch ?? node.kind);
               const startX = parent.x + NODE_WIDTH / 2;
               const startY = parent.y + NODE_HEIGHT;
               const endX = node.x + NODE_WIDTH / 2;
               const endY = node.y;
               const midY = (startY + endY) / 2;
 
-              const stroke =
-                node.branch === 'else'
-                  ? '#f43f5e'
-                  : node.branch === 'then'
-                  ? '#10b981'
-                  : '#22d3ee';
-              const markerId =
-                node.branch === 'else'
-                  ? 'url(#arrow-else)'
-                  : node.branch === 'then'
-                  ? 'url(#arrow-then)'
-                  : 'url(#arrow-default)';
-
               const pathD = `M ${startX} ${startY} C ${startX} ${midY}, ${endX} ${midY}, ${endX} ${endY}`;
               const labelX = (startX + endX) / 2;
               const labelY = midY;
+              const pillText = branchMeta.shortLabel;
+              const pillWidth = Math.max(40, pillText.length * 7 + 14);
 
               return (
                 <g key={`edge-${parent.id}-${node.id}`}>
                   <path
                     d={pathD}
                     fill="none"
-                    stroke={stroke}
+                    stroke={branchMeta.stroke}
                     strokeWidth="2"
                     strokeOpacity="0.85"
-                    markerEnd={markerId}
+                    markerEnd={`url(#arrow-${branchMeta.kind})`}
                   />
-                  {node.branch && (
-                    <g transform={`translate(${labelX}, ${labelY})`}>
-                      <rect
-                        x="-20"
-                        y="-9"
-                        width="40"
-                        height="18"
-                        rx="5"
-                        fill="#020617"
-                        stroke={stroke}
-                        strokeWidth="1"
-                      />
-                      <text
-                        x="0"
-                        y="3.5"
-                        textAnchor="middle"
-                        fill={stroke}
-                        fontSize="9"
-                        fontWeight="700"
-                        fontFamily="monospace"
-                      >
-                        {node.branch.toUpperCase()}
-                      </text>
-                    </g>
-                  )}
+                  <g transform={`translate(${labelX}, ${labelY})`}>
+                    <rect
+                      x={-pillWidth / 2}
+                      y="-9"
+                      width={pillWidth}
+                      height="18"
+                      rx="5"
+                      fill="#020617"
+                      stroke={branchMeta.stroke}
+                      strokeWidth="1"
+                    />
+                    <text
+                      x="0"
+                      y="3.5"
+                      textAnchor="middle"
+                      fill={branchMeta.stroke}
+                      fontSize="9"
+                      fontWeight="700"
+                      fontFamily="monospace"
+                    >
+                      {pillText}
+                    </text>
+                  </g>
                 </g>
               );
             })}
@@ -406,7 +346,8 @@ export default function StrategyFlowCanvas({
 
           {/* Draggable Rule Nodes */}
           {nodes.map((node) => {
-            const style = KIND_STYLES[node.kind];
+            const style = getNodeMeta(node.kind);
+            const Icon = style.icon;
             const isTargetable =
               linkingFrom !== null && linkingFrom.sourceId !== node.id;
 
@@ -434,8 +375,9 @@ export default function StrategyFlowCanvas({
                   <div className="flex items-center gap-1.5">
                     <GripHorizontal className="h-3.5 w-3.5 text-slate-500" />
                     <span
-                      className={`rounded border px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase ${style.badge}`}
+                      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase ${style.badge}`}
                     >
+                      <Icon className="h-2.5 w-2.5" />
                       {style.label}
                     </span>
                   </div>
@@ -464,19 +406,19 @@ export default function StrategyFlowCanvas({
                   </div>
                 </div>
 
-                {/* Editable Text Box */}
+                {/* Multi-line Editable Text Box */}
                 <div className="p-2.5">
-                  <input
-                    type="text"
+                  <textarea
+                    rows={2}
                     value={node.label}
                     onChange={(e) => handleLabelChange(node.id, e.target.value)}
                     placeholder={style.placeholder}
-                    className="w-full rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500"
+                    className="w-full resize-y rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500 leading-relaxed"
                   />
                 </div>
 
                 {/* Branching / Linking Footer */}
-                <div className="flex items-center justify-between gap-1 border-t border-slate-800/80 px-2.5 py-1.5">
+                <div className="border-t border-slate-800/80 px-2.5 py-1.5 space-y-1.5">
                   {isTargetable ? (
                     <button
                       type="button"
@@ -487,45 +429,45 @@ export default function StrategyFlowCanvas({
                     </button>
                   ) : (
                     <>
-                      <div className="flex items-center gap-1">
+                      <div className="flex flex-wrap items-center gap-1">
+                        {(
+                          [
+                            'then',
+                            'else',
+                            'and_or',
+                            'wait',
+                            'invalidate',
+                            'risk',
+                          ] as StrategyNodeKind[]
+                        ).map((childKind) => {
+                          const childMeta = STRATEGY_NODE_META[childKind];
+                          return (
+                            <button
+                              key={childKind}
+                              type="button"
+                              title={`Add linked ${childMeta.label} node`}
+                              onClick={() =>
+                                onAddNode(childKind, node.id, childKind)
+                              }
+                              className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold transition hover:brightness-125 cursor-pointer ${childMeta.badge}`}
+                            >
+                              +{childMeta.shortLabel}
+                            </button>
+                          );
+                        })}
                         <button
                           type="button"
-                          onClick={() => onAddNode('then', node.id, 'then')}
-                          className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
-                        >
-                          + THEN
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onAddNode('else', node.id, 'else')}
-                          className="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                        >
-                          + ELSE
-                        </button>
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          title="Link to existing node as THEN"
+                          title="Link to an existing node"
                           onClick={() =>
-                            setLinkingFrom({ sourceId: node.id, branch: 'then' })
+                            setLinkingFrom({
+                              sourceId: node.id,
+                              branch: node.kind === 'else' ? 'else' : 'then',
+                            })
                           }
-                          className="inline-flex items-center gap-0.5 rounded border border-slate-700 bg-slate-800/80 px-1.5 py-0.5 text-[10px] text-slate-300 hover:border-emerald-500/50 hover:text-emerald-300 cursor-pointer"
+                          className="ml-auto inline-flex items-center gap-0.5 rounded border border-slate-700 bg-slate-800/80 px-1.5 py-0.5 text-[9px] text-slate-300 hover:border-cyan-500/50 hover:text-cyan-300 cursor-pointer"
                         >
                           <Link2 className="h-2.5 w-2.5" />
-                          T
-                        </button>
-                        <button
-                          type="button"
-                          title="Link to existing node as ELSE"
-                          onClick={() =>
-                            setLinkingFrom({ sourceId: node.id, branch: 'else' })
-                          }
-                          className="inline-flex items-center gap-0.5 rounded border border-slate-700 bg-slate-800/80 px-1.5 py-0.5 text-[10px] text-slate-300 hover:border-rose-500/50 hover:text-rose-300 cursor-pointer"
-                        >
-                          <Link2 className="h-2.5 w-2.5" />
-                          E
+                          Link
                         </button>
                       </div>
                     </>

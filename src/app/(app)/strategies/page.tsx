@@ -114,18 +114,26 @@ export default function StrategiesPage() {
   function handleAddNode(
     kind: StrategyNodeKind,
     parentId: string | null = null,
-    branch: 'then' | 'else' | null = null,
+    branch: StrategyNodeKind | null = null,
     initialLabel = ''
   ) {
     setNodes((prev) => {
       const parent = parentId ? prev.find((n) => n.id === parentId) : null;
-      const offsetX = branch === 'else' ? 170 : branch === 'then' ? -170 : 0;
+      const siblingsCount = parentId
+        ? prev.filter((n) => n.parentId === parentId).length
+        : 0;
+      const offsetX =
+        branch === 'else'
+          ? 185
+          : branch === 'then'
+          ? -185
+          : (siblingsCount % 3 - 1) * 185;
       const x = parent
-        ? Math.max(20, Math.min(1000, parent.x + offsetX))
-        : 60 + (prev.length % 4) * 260;
+        ? Math.max(20, Math.min(1100, parent.x + offsetX))
+        : 60 + (prev.length % 4) * 280;
       const y = parent
-        ? Math.min(520, parent.y + 185)
-        : 40 + Math.floor(prev.length / 4) * 170;
+        ? Math.min(560, parent.y + 205)
+        : 40 + Math.floor(prev.length / 4) * 195;
 
       return [
         ...prev,
@@ -246,7 +254,7 @@ export default function StrategiesPage() {
           '  delete [name]    Delete current or named strategy',
           '  load <name|#>    Load a saved strategy onto the 2D plane',
           '  list             List saved strategies',
-          '  add if|then|else <text>  Add a node via terminal',
+          '  add <type> <txt> Add node (if|then|else|and_or|wait|invalidate|risk)',
           '  active on|off    Toggle active playbook status',
           '  clear            Clear terminal output',
         ].join('\n')
@@ -301,13 +309,34 @@ export default function StrategiesPage() {
 
     if (cmd === 'add') {
       const subParts = arg.split(/\s+/);
-      const kind = subParts[0]?.toLowerCase();
+      const rawKind = subParts[0]?.toLowerCase() ?? '';
       const text = arg.slice(subParts[0]?.length ?? 0).trim();
-      if (kind === 'if' || kind === 'then' || kind === 'else') {
-        handleAddNode(kind, null, null, text);
-        appendLog('success', `Added ${kind.toUpperCase()} node.`);
+      const aliasMap: Record<string, StrategyNodeKind> = {
+        if: 'if',
+        then: 'then',
+        else: 'else',
+        and: 'and_or',
+        or: 'and_or',
+        and_or: 'and_or',
+        'and/or': 'and_or',
+        wait: 'wait',
+        until: 'wait',
+        'wait/until': 'wait',
+        invalidate: 'invalidate',
+        inv: 'invalidate',
+        risk: 'risk',
+        exit: 'risk',
+        'risk/exit': 'risk',
+      };
+      const resolvedKind = aliasMap[rawKind];
+      if (resolvedKind) {
+        handleAddNode(resolvedKind, null, null, text);
+        appendLog('success', `Added ${resolvedKind.toUpperCase()} node.`);
       } else {
-        appendLog('error', 'Usage: add if|then|else <rule text>');
+        appendLog(
+          'error',
+          'Usage: add if|then|else|and_or|wait|invalidate|risk <rule text>'
+        );
       }
       return;
     }
