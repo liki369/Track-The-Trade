@@ -221,7 +221,7 @@ export default function LoginPage() {
           </form>
 
           <p className="mt-6 text-center text-sm text-slate-400">
-            New to Track The Trade?{' '}
+            New to Track the Trade?{' '}
             <Link
               href="/signup"
               className="font-medium text-emerald-400 hover:text-emerald-300 transition"

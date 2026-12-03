@@ -21,7 +21,7 @@ export default function BrandLogo({
       >
         <Image
           src="/logo.png"
-          alt="Track The Trade logo"
+          alt="Track the Trade logo"
           width={imgSize}
           height={imgSize}
           className="h-full w-full object-cover scale-125"
@@ -31,7 +31,7 @@ export default function BrandLogo({
       {showText && (
         <span className="flex flex-col leading-tight">
           <span className="text-sm sm:text-base font-bold tracking-tight">
-            Track The Trade
+            Track the Trade
           </span>
           {subtitle && (
             <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400">

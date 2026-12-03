@@ -26,7 +26,7 @@ const dmMono = DM_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Track The Trade | Trading Journal & Strategy Adherence',
+  title: 'Track the Trade | Trading Journal & Strategy Adherence',
   description:
     'Build your rules, audit each trade, and see when your process—not the market—cost you.',
   icons: {

@@ -62,11 +62,11 @@ export default function DashboardView() {
 
   return (
     <div className="space-y-8">
-      {/* Top-Section Track The Trade Banner (unresized, blended background) */}
+      {/* Top-Section Track the Trade Banner (unresized, blended background) */}
       <div className="relative w-full overflow-hidden rounded-2xl border border-[#1E4342] bg-[#0E3D3D] shadow-xl flex items-center justify-center">
         <Image
           src="/dashboard-banner.jpg"
-          alt="Track The Trade — Analyze. Track. Trade."
+          alt="Track the Trade — Analyze. Track. Trade."
           width={1024}
           height={576}
           unoptimized
