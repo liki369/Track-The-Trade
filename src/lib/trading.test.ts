@@ -1,9 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import * as XLSX from 'xlsx';
 import {
   MAX_AVATAR_BYTES,
   buildLast100DaysData,
   buildPnlChartBuckets,
+  buildTradeExportRows,
   computeAdherenceScore,
   computeTradeKpis,
   filterTrades,
@@ -11,6 +13,7 @@ import {
   formatSignedCurrency,
   getInitials,
   getSafeRedirectPath,
+  getTradeExportFilename,
   moveStrategyRule,
   sortTradesByDateDesc,
   validateAvatarFile,
@@ -335,5 +338,95 @@ describe('buildPnlChartBuckets & buildLast100DaysData', () => {
       }).length,
       2
     );
+  });
+});
+
+describe('buildTradeExportRows & getTradeExportFilename', () => {
+  it('formats filename as TrackTheTrade_History_YYYY-MM-DD.xlsx', () => {
+    const filename = getTradeExportFilename(new Date(2026, 11, 3));
+    assert.equal(filename, 'TrackTheTrade_History_2026-12-03.xlsx');
+  });
+
+  it('handles empty trades array', () => {
+    assert.deepEqual(buildTradeExportRows([], 'USD'), []);
+  });
+
+  it('maps trade fields, checklist details, and notes into clean Excel rows and writes valid xlsx', () => {
+    const trades: Trade[] = [
+      makeTrade({
+        id: 'exp-1',
+        traded_at: '2026-12-01T14:30:00.000Z',
+        symbol: 'EURUSD',
+        strategy_name_snapshot: 'NY Open Sweep',
+        direction: 'Short',
+        result: 'Win',
+        entry_price: 1.085,
+        exit_price: 1.08,
+        position_size: 2,
+        pnl_amount: 100,
+        adherence_score: 50,
+        rule_audit: [
+          { id: 'r1', label: 'Wait for sweep', followed: true },
+          { id: 'r2', label: 'Hard stop placed', followed: false },
+        ],
+        notes: 'Clean execution on NY open.',
+      }),
+      makeTrade({
+        id: 'exp-2',
+        notes: null,
+        rule_audit: [],
+      }),
+    ];
+
+    const rows = buildTradeExportRows(trades, 'USD');
+    assert.equal(rows.length, 2);
+    assert.deepEqual(rows[0], {
+      Date: '2026-12-01',
+      Symbol: 'EURUSD',
+      Strategy: 'NY Open Sweep',
+      Side: 'Short',
+      Result: 'Win',
+      'Entry Price': 1.085,
+      'Exit Price': 1.08,
+      'Position Size': 2,
+      'P&L (USD)': 100,
+      'Adherence (%)': 50,
+      'Checklist Details': '[PASS] Wait for sweep; [VIOLATED] Hard stop placed',
+      Notes: 'Clean execution on NY open.',
+    });
+    assert.equal(rows[1].Notes, '');
+    assert.equal(rows[1]['Checklist Details'], '');
+
+    // Verify SheetJS generates a readable .xlsx workbook buffer
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Trade History');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+    assert.ok(buf.length > 0);
+    const parsedWb = XLSX.read(buf, { type: 'buffer' });
+    assert.deepEqual(parsedWb.SheetNames, ['Trade History']);
+    const parsedRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+      parsedWb.Sheets['Trade History']
+    );
+    assert.equal(parsedRows.length, 2);
+    assert.equal(parsedRows[0].Symbol, 'EURUSD');
+    assert.equal(parsedRows[0]['P&L (USD)'], 100);
+  });
+
+  it('coerces non-finite numeric fields to 0 and supports INR currency column', () => {
+    const trade = makeTrade({
+      id: 'exp-nan',
+      entry_price: Number.NaN,
+      exit_price: undefined as unknown as number,
+      position_size: Number.POSITIVE_INFINITY,
+      pnl_amount: -250,
+      adherence_score: 75,
+    });
+    const rows = buildTradeExportRows([trade], 'INR');
+    assert.equal(rows[0]['Entry Price'], 0);
+    assert.equal(rows[0]['Exit Price'], 0);
+    assert.equal(rows[0]['Position Size'], 0);
+    assert.equal(rows[0]['P&L (INR)'], -250);
+    assert.equal(rows[0]['Adherence (%)'], 75);
   });
 });

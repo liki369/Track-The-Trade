@@ -405,3 +405,65 @@ export function getSafeRedirectPath(
   }
   return redirectedFrom;
 }
+
+export interface TradeExportRow {
+  Date: string;
+  Symbol: string;
+  Strategy: string;
+  Side: string;
+  Result: string;
+  'Entry Price': number;
+  'Exit Price': number;
+  'Position Size': number;
+  [pnlKey: `P&L (${string})`]: number;
+  'Adherence (%)': number;
+  'Checklist Details': string;
+  Notes: string;
+}
+
+export function getTradeExportFilename(referenceDate: Date = new Date()): string {
+  const yyyy = referenceDate.getFullYear();
+  const mm = String(referenceDate.getMonth() + 1).padStart(2, '0');
+  const dd = String(referenceDate.getDate()).padStart(2, '0');
+  return `TrackTheTrade_History_${yyyy}-${mm}-${dd}.xlsx`;
+}
+
+function toFiniteNumber(value: unknown): number {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : 0;
+}
+
+export function buildTradeExportRows(
+  trades: Trade[],
+  currency: Currency = 'USD'
+): TradeExportRow[] {
+  const pnlKey = `P&L (${currency})` as const;
+
+  return trades.map((trade) => {
+    const parsedDate = new Date(trade.traded_at);
+    const formattedDate = Number.isNaN(parsedDate.getTime())
+      ? trade.traded_at
+      : toUtcDateKey(parsedDate);
+
+    const checklistDetails = Array.isArray(trade.rule_audit)
+      ? trade.rule_audit
+          .map((rule) => `[${rule.followed ? 'PASS' : 'VIOLATED'}] ${rule.label}`)
+          .join('; ')
+      : '';
+
+    return {
+      Date: formattedDate,
+      Symbol: trade.symbol,
+      Strategy: trade.strategy_name_snapshot,
+      Side: trade.direction,
+      Result: trade.result,
+      'Entry Price': toFiniteNumber(trade.entry_price),
+      'Exit Price': toFiniteNumber(trade.exit_price),
+      'Position Size': toFiniteNumber(trade.position_size),
+      [pnlKey]: toFiniteNumber(trade.pnl_amount),
+      'Adherence (%)': toFiniteNumber(trade.adherence_score),
+      'Checklist Details': checklistDetails,
+      Notes: trade.notes ?? '',
+    } as TradeExportRow;
+  });
+}

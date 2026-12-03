@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import {
   ChevronDown,
   LayoutDashboard,
@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getInitials } from '@/lib/trading';
-import { useAppContext } from '@/components/AppProvider';
+import { clearJournalCache, useAppContext } from '@/components/AppProvider';
 import BrandLogo from '@/components/BrandLogo';
 import { ThemeToggle } from '@/components/ThemeProvider';
 
@@ -26,8 +26,7 @@ const NAV_ITEMS = [
 
 export default function Navbar() {
   const pathname = usePathname();
-  const router = useRouter();
-  const { profile, userEmail, openNewTradeModal } = useAppContext();
+  const { userId, profile, userEmail, openNewTradeModal } = useAppContext();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -61,9 +60,11 @@ export default function Navbar() {
     try {
       const supabase = createClient();
       await supabase.auth.signOut();
-      router.push('/login');
-      router.refresh();
-    } finally {
+      clearJournalCache(userId);
+      setDropdownOpen(false);
+      // Full navigation to landing page prevents authenticated layout refresh from redirecting to /login
+      window.location.assign('/');
+    } catch {
       setSigningOut(false);
       setDropdownOpen(false);
     }
@@ -79,6 +80,7 @@ export default function Navbar() {
         <div className="flex items-center gap-8">
           <Link
             href="/dashboard"
+            prefetch={true}
             className="flex items-center gap-2.5 group"
           >
             <BrandLogo size="md" />
@@ -93,6 +95,7 @@ export default function Navbar() {
                 <Link
                   key={item.href}
                   href={item.href}
+                  prefetch={true}
                   className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${
                     isActive
                       ? 'bg-slate-800/90 text-emerald-400'
@@ -165,6 +168,7 @@ export default function Navbar() {
                 <div className="py-1">
                   <Link
                     href="/profile"
+                    prefetch={true}
                     role="menuitem"
                     onClick={() => setDropdownOpen(false)}
                     className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800 hover:text-slate-100 transition"
@@ -174,6 +178,7 @@ export default function Navbar() {
                   </Link>
                   <Link
                     href="/strategies"
+                    prefetch={true}
                     role="menuitem"
                     onClick={() => setDropdownOpen(false)}
                     className="flex items-center gap-2.5 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800 hover:text-slate-100 transition"
@@ -210,10 +215,11 @@ export default function Navbar() {
           const Icon = item.icon;
           const isActive =
             pathname === item.href || pathname.startsWith(`${item.href}/`);
-          return (
+            return (
             <Link
               key={item.href}
               href={item.href}
+              prefetch={true}
               className={`flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap transition ${
                 isActive
                   ? 'bg-slate-800 text-emerald-400'

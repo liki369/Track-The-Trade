@@ -4,14 +4,62 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
+  useRef,
   useState,
   type Dispatch,
   type ReactNode,
   type SetStateAction,
 } from 'react';
 import type { Profile, Strategy, Trade } from '@/types/database';
+import { createClient } from '@/lib/supabase/client';
+import {
+  fetchProfile,
+  fetchStrategies,
+  fetchTrades,
+} from '@/lib/db/journal';
 import Navbar from '@/components/Navbar';
 import TradeModal from '@/components/TradeModal';
+
+const CACHE_STALE_MS = 60_000;
+const CACHE_KEY_PREFIX = 'ttt_journal_cache_v1_';
+
+interface CachedJournalState {
+  profile: Profile | null;
+  strategies: Strategy[];
+  trades: Trade[];
+  cachedAt: number;
+}
+
+export function clearJournalCache(userId?: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (userId) {
+      window.sessionStorage.removeItem(`${CACHE_KEY_PREFIX}${userId}`);
+    } else {
+      for (let i = window.sessionStorage.length - 1; i >= 0; i -= 1) {
+        const key = window.sessionStorage.key(i);
+        if (key?.startsWith(CACHE_KEY_PREFIX)) {
+          window.sessionStorage.removeItem(key);
+        }
+      }
+    }
+  } catch {
+    // Ignore storage access errors in restricted environments
+  }
+}
+
+function writeJournalCache(userId: string, state: CachedJournalState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(
+      `${CACHE_KEY_PREFIX}${userId}`,
+      JSON.stringify(state)
+    );
+  } catch {
+    // Ignore quota / privacy mode errors
+  }
+}
 
 interface AppContextValue {
   userId: string;
@@ -22,6 +70,8 @@ interface AppContextValue {
   setStrategies: Dispatch<SetStateAction<Strategy[]>>;
   trades: Trade[];
   setTrades: Dispatch<SetStateAction<Trade[]>>;
+  isRefreshing: boolean;
+  refreshData: (force?: boolean) => Promise<void>;
   openNewTradeModal: () => void;
   openEditTradeModal: (trade: Trade) => void;
   closeTradeModal: () => void;
@@ -57,8 +107,77 @@ export default function AppProvider({
   const [profile, setProfile] = useState<Profile | null>(initialProfile);
   const [strategies, setStrategies] = useState<Strategy[]>(initialStrategies);
   const [trades, setTrades] = useState<Trade[]>(initialTrades);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
+
+  const lastFetchedAtRef = useRef<number>(0);
+  const refreshingRef = useRef<boolean>(false);
+
+  // Record initial server hydration timestamp on mount
+  useEffect(() => {
+    if (lastFetchedAtRef.current === 0) {
+      lastFetchedAtRef.current = Date.now();
+    }
+  }, []);
+
+  // Persist client state to sessionStorage whenever data updates
+  useEffect(() => {
+    writeJournalCache(userId, {
+      profile,
+      strategies,
+      trades,
+      cachedAt: lastFetchedAtRef.current,
+    });
+  }, [userId, profile, strategies, trades]);
+
+  // Background revalidation (no-op if data is still fresh and !force)
+  const refreshData = useCallback(
+    async (force = false) => {
+      if (refreshingRef.current) return;
+      const age = Date.now() - lastFetchedAtRef.current;
+      if (!force && age < CACHE_STALE_MS) {
+        return;
+      }
+
+      refreshingRef.current = true;
+      setIsRefreshing(true);
+      try {
+        const supabase = createClient();
+        const [nextProfile, nextStrategies, nextTrades] = await Promise.all([
+          fetchProfile(supabase, userId).catch(() => null),
+          fetchStrategies(supabase, userId),
+          fetchTrades(supabase, userId),
+        ]);
+
+        if (nextProfile) {
+          setProfile(nextProfile);
+        }
+        setStrategies(nextStrategies);
+        setTrades(nextTrades);
+        lastFetchedAtRef.current = Date.now();
+      } catch {
+        // Keep cached UI intact if background revalidation fails
+      } finally {
+        refreshingRef.current = false;
+        setIsRefreshing(false);
+      }
+    },
+    [userId]
+  );
+
+  // Silently revalidate when the browser tab regains focus after stale period
+  useEffect(() => {
+    function handleVisibilityChange() {
+      if (document.visibilityState === 'visible') {
+        void refreshData(false);
+      }
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [refreshData]);
 
   const openNewTradeModal = useCallback(() => {
     setEditingTrade(null);
@@ -86,6 +205,8 @@ export default function AppProvider({
         setStrategies,
         trades,
         setTrades,
+        isRefreshing,
+        refreshData,
         openNewTradeModal,
         openEditTradeModal,
         closeTradeModal,

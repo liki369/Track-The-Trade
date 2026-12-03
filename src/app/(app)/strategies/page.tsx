@@ -529,6 +529,7 @@ export default function StrategiesPage() {
               <Link
                 key={strategy.id}
                 href={`/strategies/${strategy.id}`}
+                prefetch={true}
                 className="group block rounded-xl border border-slate-800 bg-slate-950/70 p-4 hover:border-emerald-500/50 hover:bg-slate-950 transition"
               >
                 <div className="flex items-center justify-between gap-2">

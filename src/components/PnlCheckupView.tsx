@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Download,
   Edit3,
   Filter,
   Plus,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { deleteTrade } from '@/lib/db/journal';
+import { exportTradesToExcel } from '@/lib/exportTrades';
 import { getNodeMeta } from '@/lib/strategyNodes';
 import {
   buildLast100DaysData,
@@ -415,61 +417,78 @@ export default function PnlCheckupView({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {/* Result filter */}
-            <select
-              aria-label="Filter by result"
-              value={filters.result}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  result: e.target.value as 'ALL' | TradeResult,
-                }))
-              }
-              className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-emerald-500"
-            >
-              <option value="ALL">All Results</option>
-              <option value="Win">Win</option>
-              <option value="Loss">Loss</option>
-              <option value="Breakeven">Breakeven</option>
-            </select>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {/* Result filter */}
+              <select
+                aria-label="Filter by result"
+                value={filters.result}
+                onChange={(e) =>
+                  setFilters((prev) => ({
+                    ...prev,
+                    result: e.target.value as 'ALL' | TradeResult,
+                  }))
+                }
+                className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-emerald-500"
+              >
+                <option value="ALL">All Results</option>
+                <option value="Win">Win</option>
+                <option value="Loss">Loss</option>
+                <option value="Breakeven">Breakeven</option>
+              </select>
 
-            {/* Strategy filter */}
-            <select
-              aria-label="Filter by strategy"
-              value={filters.strategyId}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  strategyId: e.target.value,
-                }))
-              }
-              className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-emerald-500"
-            >
-              <option value="ALL">All Strategies</option>
-              {strategies.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+              {/* Strategy filter */}
+              <select
+                aria-label="Filter by strategy"
+                value={filters.strategyId}
+                onChange={(e) =>
+                  setFilters((prev) => ({
+                    ...prev,
+                    strategyId: e.target.value,
+                  }))
+                }
+                className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-emerald-500"
+              >
+                <option value="ALL">All Strategies</option>
+                {strategies.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
 
-            {/* Discipline Status filter */}
-            <select
-              aria-label="Filter by discipline status"
-              value={filters.discipline}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  discipline: e.target.value as 'ALL' | 'FOLLOWED' | 'BROKEN',
-                }))
+              {/* Discipline Status filter */}
+              <select
+                aria-label="Filter by discipline status"
+                value={filters.discipline}
+                onChange={(e) =>
+                  setFilters((prev) => ({
+                    ...prev,
+                    discipline: e.target.value as 'ALL' | 'FOLLOWED' | 'BROKEN',
+                  }))
+                }
+                className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-emerald-500"
+              >
+                <option value="ALL">All Discipline</option>
+                <option value="FOLLOWED">100% Followed</option>
+                <option value="BROKEN">Rules Broken</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              disabled={filteredTrades.length === 0}
+              onClick={() => exportTradesToExcel(filteredTrades, currency)}
+              title={
+                filteredTrades.length === 0
+                  ? 'No trades to export'
+                  : 'Download filtered trade history as .xlsx'
               }
-              className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-emerald-500"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-40 disabled:cursor-not-allowed px-3.5 py-2 text-xs font-semibold text-emerald-300 transition cursor-pointer"
             >
-              <option value="ALL">All Discipline</option>
-              <option value="FOLLOWED">100% Followed</option>
-              <option value="BROKEN">Rules Broken</option>
-            </select>
+              <Download className="h-3.5 w-3.5" />
+              Export Excel
+            </button>
           </div>
         </div>
 
