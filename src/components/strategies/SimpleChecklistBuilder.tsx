@@ -98,9 +98,12 @@ export default function SimpleChecklistBuilder({
   ): ConditionGroup {
     return {
       ...group,
-      items: group.items.map((item) =>
-        item.id === id ? { ...item, label } : item
-      ),
+      items: group.items.map((item) => ({
+        ...(item.id === id ? { ...item, label } : item),
+        subRules: item.subRules?.map((sub) =>
+          sub.id === id ? { ...sub, label } : sub
+        ),
+      })),
       groups: group.groups.map((sub) =>
         updateItemLabelInGroup(sub, id, label)
       ),
@@ -110,7 +113,13 @@ export default function SimpleChecklistBuilder({
   function removeItemInGroup(group: ConditionGroup, id: string): ConditionGroup {
     return {
       ...group,
-      items: group.items.filter((item) => item.id !== id),
+      items: group.items
+        .filter((item) => item.id !== id)
+        .map((item) =>
+          item.subRules
+            ? { ...item, subRules: item.subRules.filter((sub) => sub.id !== id) }
+            : item
+        ),
       groups: group.groups.map((sub) => removeItemInGroup(sub, id)),
     };
   }
@@ -128,6 +137,25 @@ export default function SimpleChecklistBuilder({
           ...item,
           order: i,
         })),
+      };
+    }
+    const parentIdx = group.items.findIndex((item) =>
+      item.subRules?.some((sub) => sub.id === id)
+    );
+    if (parentIdx !== -1) {
+      return {
+        ...group,
+        items: group.items.map((item, i) => {
+          if (i !== parentIdx || !item.subRules) return item;
+          const subIdx = item.subRules.findIndex((sub) => sub.id === id);
+          return {
+            ...item,
+            subRules: moveItemInList(item.subRules, subIdx, dir).map((sub, j) => ({
+              ...sub,
+              order: j,
+            })),
+          };
+        }),
       };
     }
     return {

@@ -31,6 +31,7 @@ export interface StrategyRule {
   y?: number;
   parentId?: string | null;
   branch?: StrategyNodeKind | null;
+  subOperator?: ConditionOperator;
   category?: RuleCategory;
   required?: boolean;
   order?: number;
@@ -60,6 +61,8 @@ export interface ConditionItem {
   timeframe?: string;
   indicator?: string;
   value?: string;
+  subOperator?: ConditionOperator;
+  subRules?: ConditionItem[];
 }
 
 export interface ConditionGroup {
@@ -149,6 +152,8 @@ export interface RuleAuditItem {
   kind?: StrategyNodeKind;
   category?: RuleCategory;
   required?: boolean;
+  parentId?: string | null;
+  subOperator?: ConditionOperator;
 }
 
 export interface Trade {

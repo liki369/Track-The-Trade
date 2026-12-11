@@ -1,6 +1,7 @@
 import type {
   Currency,
   RuleAuditItem,
+  RuleAuditStatus,
   StrategyRule,
   Trade,
   TradeResult,
@@ -21,12 +22,98 @@ export function computeAdherenceScore(ruleAudit: RuleAuditItem[]): number {
   if (!ruleAudit || ruleAudit.length === 0) {
     return 100;
   }
-  const applicable = ruleAudit.filter((item) => item.status !== 'na');
+  const applicable = ruleAudit.filter(
+    (item) => item.status !== 'na' && item.required !== false
+  );
   if (applicable.length === 0) {
     return 100;
   }
   const followedCount = applicable.filter((item) => item.followed).length;
   return Math.round((followedCount / applicable.length) * 10000) / 100;
+}
+
+/**
+ * Updates a rule's audit status and propagates sub-rule completion to its linked parent rule:
+ * - Checking one optional sub-rule (required === false) or any sub-rule in an OR parent
+ *   automatically marks the linked parent main rule as followed.
+ * - Checking all required sub-rules in an AND parent also marks the parent as followed.
+ */
+export function applyRuleAuditChange(
+  ruleAudit: RuleAuditItem[],
+  ruleId: string,
+  nextStatus: RuleAuditStatus
+): RuleAuditItem[] {
+  const next = ruleAudit.map((item) =>
+    item.id === ruleId
+      ? {
+          ...item,
+          status: nextStatus,
+          followed: nextStatus === 'followed',
+        }
+      : item
+  );
+
+  const target = next.find((item) => item.id === ruleId);
+  if (!target?.parentId) {
+    return next;
+  }
+
+  const parentId = target.parentId;
+  const parent = next.find((item) => item.id === parentId);
+  if (!parent) {
+    return next;
+  }
+
+  const siblings = next.filter((item) => item.parentId === parentId);
+  const anyOptionalFollowed = siblings.some(
+    (s) => s.required === false && s.followed
+  );
+  const requiredSiblings = siblings.filter((s) => s.required !== false);
+  const allRequiredFollowed =
+    requiredSiblings.length > 0 && requiredSiblings.every((s) => s.followed);
+  const anySiblingFollowed = siblings.some((s) => s.followed);
+
+  let nextParentFollowed: boolean | null = null;
+  if (nextStatus === 'followed') {
+    if (
+      target.required === false ||
+      parent.subOperator === 'OR' ||
+      allRequiredFollowed
+    ) {
+      nextParentFollowed = true;
+    }
+  } else {
+    if (parent.subOperator === 'OR') {
+      if (!anySiblingFollowed) {
+        nextParentFollowed = false;
+      }
+    } else {
+      if (target.required !== false && !anyOptionalFollowed) {
+        nextParentFollowed = false;
+      } else if (
+        target.required === false &&
+        !anyOptionalFollowed &&
+        !allRequiredFollowed &&
+        requiredSiblings.length === 0
+      ) {
+        nextParentFollowed = false;
+      }
+    }
+  }
+
+  if (nextParentFollowed === null) {
+    return next;
+  }
+
+  return next.map((item) =>
+    item.id === parentId
+      ? {
+          ...item,
+          status: nextParentFollowed ? 'followed' : 'violated',
+          followed: nextParentFollowed,
+        }
+      : item
+  );
 }
 
 export interface TradeKpis {

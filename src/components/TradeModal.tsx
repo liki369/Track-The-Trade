@@ -6,7 +6,11 @@ import { AlertCircle, CheckCircle2, MinusCircle, X, XCircle } from 'lucide-react
 import { createClient } from '@/lib/supabase/client';
 import { createTrade, updateTrade } from '@/lib/db/journal';
 import { getStrategySummary, toChecklistRules } from '@/lib/strategyAdapter';
-import { computeAdherenceScore, sortTradesByDateDesc } from '@/lib/trading';
+import {
+  applyRuleAuditChange,
+  computeAdherenceScore,
+  sortTradesByDateDesc,
+} from '@/lib/trading';
 import type {
   RuleAuditItem,
   RuleAuditStatus,
@@ -46,6 +50,8 @@ function buildInitialAuditFromStrategy(strategy: Strategy | null): RuleAuditItem
     kind: r.kind,
     category: r.category,
     required: r.required,
+    parentId: r.parentId ?? null,
+    subOperator: r.subOperator,
   }));
 }
 
@@ -143,17 +149,7 @@ export default function TradeModal({
   }
 
   function setRuleStatus(ruleId: string, nextStatus: RuleAuditStatus) {
-    setRuleAudit((prev) =>
-      prev.map((item) =>
-        item.id === ruleId
-          ? {
-              ...item,
-              status: nextStatus,
-              followed: nextStatus === 'followed',
-            }
-          : item
-      )
-    );
+    setRuleAudit((prev) => applyRuleAuditChange(prev, ruleId, nextStatus));
   }
 
   function setAllRules(status: 'followed' | 'violated') {
@@ -172,12 +168,18 @@ export default function TradeModal({
   );
 
   const applicableCount = useMemo(
-    () => ruleAudit.filter((r) => getRuleStatus(r) !== 'na').length,
+    () =>
+      ruleAudit.filter(
+        (r) => getRuleStatus(r) !== 'na' && r.required !== false
+      ).length,
     [ruleAudit]
   );
 
   const followedCount = useMemo(
-    () => ruleAudit.filter((r) => getRuleStatus(r) === 'followed').length,
+    () =>
+      ruleAudit.filter(
+        (r) => getRuleStatus(r) === 'followed' && r.required !== false
+      ).length,
     [ruleAudit]
   );
 
@@ -447,10 +449,13 @@ export default function TradeModal({
               <div className="space-y-2">
                 {ruleAudit.map((rule) => {
                   const status = getRuleStatus(rule);
+                  const isSubRule = Boolean(rule.parentId);
                   return (
                     <div
                       key={rule.id}
                       className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition ${
+                        isSubRule ? 'ml-4 sm:ml-6 border-l-2 border-l-[#EDCB5C]/50' : ''
+                      } ${
                         status === 'followed'
                           ? 'border-emerald-500/40 bg-emerald-500/10'
                           : status === 'na'
@@ -459,11 +464,27 @@ export default function TradeModal({
                       }`}
                     >
                       <div className="flex-1 min-w-0 space-y-1">
-                        {(rule.category || rule.kind) && (
-                          <span className="inline-flex rounded border border-[#1A4040] bg-[#172222] px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase text-[#EDCB5C]">
-                            {rule.category?.replace('_', ' ') ?? rule.kind}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {isSubRule && (
+                            <span className="inline-flex rounded border border-[#1A4040] bg-[#090D0E] px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase text-[#A3ADAC]">
+                              SUB-RULE
+                            </span>
+                          )}
+                          {(rule.category || rule.kind) && (
+                            <span className="inline-flex rounded border border-[#1A4040] bg-[#172222] px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase text-[#EDCB5C]">
+                              {rule.category?.replace('_', ' ') ?? rule.kind}
+                            </span>
+                          )}
+                          <span
+                            className={`inline-flex rounded border px-1.5 py-0.5 text-[10px] font-mono uppercase ${
+                              rule.required === false
+                                ? 'border-[#1A4040] bg-[#090D0E] text-[#697776]'
+                                : 'border-[#EDCB5C]/30 bg-[#EDCB5C]/10 text-[#EDCB5C]'
+                            }`}
+                          >
+                            {rule.required === false ? 'Optional' : 'Required'}
                           </span>
-                        )}
+                        </div>
                         <p className="whitespace-pre-wrap text-xs sm:text-sm text-[#F3F5F4] leading-snug">
                           {rule.label}
                         </p>

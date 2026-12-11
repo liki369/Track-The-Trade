@@ -17,7 +17,7 @@ import {
   parseStrategyRules,
   toChecklistRules,
 } from '@/lib/strategyAdapter';
-import { computeAdherenceScore } from '@/lib/trading';
+import { applyRuleAuditChange, computeAdherenceScore } from '@/lib/trading';
 import { useAppContext } from '@/components/AppProvider';
 import FlowChecklistTree from '@/components/FlowChecklistTree';
 
@@ -47,21 +47,46 @@ export default function StrategyDetailPage() {
     [strategy]
   );
 
-  const followedCount = useMemo(
-    () => checklist.filter((r) => Boolean(checkedIds[r.id])).length,
-    [checklist, checkedIds]
-  );
-
-  const adherenceScore = useMemo(() => {
-    if (checklist.length === 0) return 100;
-    return computeAdherenceScore(
+  const auditItems = useMemo(
+    () =>
       checklist.map((r) => ({
         id: r.id,
         label: r.label,
         followed: Boolean(checkedIds[r.id]),
-      }))
-    );
-  }, [checklist, checkedIds]);
+        status: (checkedIds[r.id] ? 'followed' : 'violated') as
+          | 'followed'
+          | 'violated',
+        required: r.required,
+        parentId: r.parentId ?? null,
+        subOperator: r.subOperator,
+      })),
+    [checklist, checkedIds]
+  );
+
+  const requiredChecklist = useMemo(
+    () => checklist.filter((r) => r.required !== false),
+    [checklist]
+  );
+
+  const followedCount = useMemo(
+    () => requiredChecklist.filter((r) => Boolean(checkedIds[r.id])).length,
+    [requiredChecklist, checkedIds]
+  );
+
+  const adherenceScore = useMemo(() => {
+    if (checklist.length === 0) return 100;
+    return computeAdherenceScore(auditItems);
+  }, [checklist.length, auditItems]);
+
+  function handleToggleRule(ruleId: string) {
+    const nextStatus = checkedIds[ruleId] ? 'violated' : 'followed';
+    const updated = applyRuleAuditChange(auditItems, ruleId, nextStatus);
+    const nextMap: Record<string, boolean> = {};
+    for (const item of updated) {
+      if (item.followed) nextMap[item.id] = true;
+    }
+    setCheckedIds(nextMap);
+  }
 
   if (!strategy || !parsed || !summary) {
     return (
@@ -221,7 +246,7 @@ export default function StrategyDetailPage() {
                   Reset
                 </button>
                 <span className="ml-1 rounded-md bg-[#172222] px-2 py-0.5 text-xs font-mono font-semibold text-[#EDCB5C]">
-                  {followedCount}/{checklist.length} ({adherenceScore}%)
+                  {followedCount}/{requiredChecklist.length} ({adherenceScore}%)
                 </span>
               </div>
             )}
@@ -235,17 +260,17 @@ export default function StrategyDetailPage() {
             <div className="p-5 space-y-2.5">
               {checklist.map((rule) => {
                 const isChecked = Boolean(checkedIds[rule.id]);
+                const isSubRule = Boolean(rule.parentId);
                 return (
                   <button
                     key={rule.id}
                     type="button"
-                    onClick={() =>
-                      setCheckedIds((prev) => ({
-                        ...prev,
-                        [rule.id]: !prev[rule.id],
-                      }))
-                    }
-                    className={`w-full flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition cursor-pointer ${
+                    onClick={() => handleToggleRule(rule.id)}
+                    className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition cursor-pointer ${
+                      isSubRule
+                        ? 'w-[calc(100%-1.25rem)] sm:w-[calc(100%-1.75rem)] ml-5 sm:ml-7 border-l-2 border-l-[#EDCB5C]/50'
+                        : 'w-full'
+                    } ${
                       isChecked
                         ? 'border-emerald-500/40 bg-emerald-500/10 text-[#F3F5F4]'
                         : 'border-[#1A4040]/70 bg-[#0E1415] text-[#A3ADAC] hover:border-[#1A4040]'
@@ -257,8 +282,22 @@ export default function StrategyDetailPage() {
                       ) : (
                         <Square className="h-4 w-4 shrink-0 text-[#697776]" />
                       )}
+                      {isSubRule && (
+                        <span className="rounded border border-[#1A4040] bg-[#090D0E] px-1.5 py-0.5 text-[10px] font-mono uppercase text-[#A3ADAC] shrink-0">
+                          SUB
+                        </span>
+                      )}
                       <span className="rounded border border-[#1A4040] bg-[#172222] px-2 py-0.5 text-[10px] font-mono uppercase text-[#EDCB5C] shrink-0">
                         {rule.category?.replace('_', ' ') ?? rule.kind ?? 'rule'}
+                      </span>
+                      <span
+                        className={`rounded border px-1.5 py-0.5 text-[10px] font-mono uppercase shrink-0 ${
+                          rule.required === false
+                            ? 'border-[#1A4040] bg-[#090D0E] text-[#697776]'
+                            : 'border-[#EDCB5C]/30 bg-[#EDCB5C]/10 text-[#EDCB5C]'
+                        }`}
+                      >
+                        {rule.required === false ? 'Optional' : 'Required'}
                       </span>
                       <span className="text-sm text-[#F3F5F4] break-words">
                         {rule.label}

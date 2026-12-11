@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
 import {
   MAX_AVATAR_BYTES,
+  applyRuleAuditChange,
   buildLast100DaysData,
   buildPnlChartBuckets,
   buildTradeExportRows,
@@ -428,5 +429,93 @@ describe('buildTradeExportRows & getTradeExportFilename', () => {
     assert.equal(rows[0]['Position Size'], 0);
     assert.equal(rows[0]['P&L (INR)'], -250);
     assert.equal(rows[0]['Adherence (%)'], 75);
+  });
+});
+
+describe('computeAdherenceScore & applyRuleAuditChange (optional & linked sub-rules)', () => {
+  it('excludes optional rules (required === false) from adherence score while keeping required and legacy rules', () => {
+    const score = computeAdherenceScore([
+      { id: 'r1', label: 'Main Trend Check', followed: true, status: 'followed', required: true },
+      { id: 'r2', label: 'Zone Check', followed: false, status: 'violated', required: true },
+      { id: 'opt1', label: 'Optional Bonus Confirmation', followed: false, status: 'violated', required: false },
+      { id: 'leg1', label: 'Legacy Rule', followed: true },
+    ]);
+    // 2 of 3 non-optional rules followed => 66.67%
+    assert.equal(score, 66.67);
+  });
+
+  it('auto-checks linked parent main rule when one optional sub-rule is checked', () => {
+    const initial = [
+      {
+        id: 'main-1',
+        label: 'Alignment check of trends',
+        followed: false,
+        status: 'violated' as const,
+        required: true,
+        parentId: null,
+        subOperator: 'OR' as const,
+      },
+      {
+        id: 'sub-1',
+        label: 'UP trend in All time frame',
+        followed: false,
+        status: 'violated' as const,
+        required: false,
+        parentId: 'main-1',
+      },
+      {
+        id: 'sub-2',
+        label: 'Down trend in All time frame',
+        followed: false,
+        status: 'violated' as const,
+        required: false,
+        parentId: 'main-1',
+      },
+    ];
+
+    const updated = applyRuleAuditChange(initial, 'sub-1', 'followed');
+    const parent = updated.find((r) => r.id === 'main-1');
+    const sub1 = updated.find((r) => r.id === 'sub-1');
+    assert.equal(sub1?.followed, true);
+    assert.equal(parent?.followed, true);
+    assert.equal(parent?.status, 'followed');
+    assert.equal(computeAdherenceScore(updated), 100);
+  });
+
+  it('auto-checks parent main rule in AND mode once all required sub-rules are followed', () => {
+    const initial = [
+      {
+        id: 'main-2',
+        label: 'Trend Check',
+        followed: false,
+        status: 'violated' as const,
+        required: true,
+        parentId: null,
+        subOperator: 'AND' as const,
+      },
+      {
+        id: 'sub-a',
+        label: 'Check trend in 1hr',
+        followed: false,
+        status: 'violated' as const,
+        required: true,
+        parentId: 'main-2',
+      },
+      {
+        id: 'sub-b',
+        label: 'Check trend in 15min',
+        followed: false,
+        status: 'violated' as const,
+        required: true,
+        parentId: 'main-2',
+      },
+    ];
+
+    const afterOne = applyRuleAuditChange(initial, 'sub-a', 'followed');
+    assert.equal(afterOne.find((r) => r.id === 'main-2')?.followed, false);
+
+    const afterTwo = applyRuleAuditChange(afterOne, 'sub-b', 'followed');
+    assert.equal(afterTwo.find((r) => r.id === 'main-2')?.followed, true);
+    assert.equal(computeAdherenceScore(afterTwo), 100);
   });
 });

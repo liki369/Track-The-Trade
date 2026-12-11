@@ -334,6 +334,34 @@ function mapConditionalKindToNodeKind(
   }
 }
 
+function pushConditionItem(
+  item: ConditionItem,
+  nodeKind: StrategyNodeKind,
+  prefix: string,
+  parentId: string | null,
+  out: StrategyRule[]
+): void {
+  if (!item.label.trim()) return;
+  const subRules = item.subRules ?? [];
+  out.push({
+    id: item.id,
+    label: parentId ? item.label.trim() : `${prefix}${item.label.trim()}`,
+    kind: nodeKind,
+    parentId,
+    subOperator: subRules.length > 0 ? (item.subOperator ?? 'AND') : undefined,
+    category: item.category,
+    required: item.required,
+    order: out.length,
+  });
+
+  if (subRules.length > 0) {
+    const sortedSubs = [...subRules].sort((a, b) => a.order - b.order);
+    for (const sub of sortedSubs) {
+      pushConditionItem(sub, nodeKind, '', item.id, out);
+    }
+  }
+}
+
 function flattenConditionGroup(
   group: ConditionGroup,
   nodeKind: StrategyNodeKind,
@@ -350,15 +378,7 @@ function flattenConditionGroup(
     ? '[OR] '
     : '';
   for (const item of sortedItems) {
-    if (!item.label.trim()) continue;
-    out.push({
-      id: item.id,
-      label: `${prefix}${item.label.trim()}`,
-      kind: nodeKind,
-      category: item.category,
-      required: item.required,
-      order: out.length,
-    });
+    pushConditionItem(item, nodeKind, prefix, null, out);
   }
   for (const sub of group.groups) {
     flattenConditionGroup(sub, nodeKind, out);
@@ -367,24 +387,28 @@ function flattenConditionGroup(
 
 function flattenConditionalBlocks(
   blocks: ConditionalBlock[],
-  out: StrategyRule[]
+  out: StrategyRule[],
+  parentId: string | null = null
 ): void {
   const sorted = [...blocks].sort((a, b) => a.order - b.order);
   for (const block of sorted) {
-    if (block.condition.trim()) {
+    const hasLabel = block.condition.trim().length > 0;
+    if (hasLabel) {
       out.push({
         id: block.id,
         label: block.value
           ? `${block.condition.trim()} (${block.value.trim()})`
           : block.condition.trim(),
         kind: mapConditionalKindToNodeKind(block.kind),
+        parentId,
+        subOperator: block.children.length > 0 ? 'AND' : undefined,
         category: 'conditional',
         required: block.required,
         order: out.length,
       });
     }
     if (block.children.length > 0) {
-      flattenConditionalBlocks(block.children, out);
+      flattenConditionalBlocks(block.children, out, hasLabel ? block.id : parentId);
     }
   }
 }

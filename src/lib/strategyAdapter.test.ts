@@ -288,4 +288,50 @@ describe('computeAdherenceScore with N/A support & computeAdvancedAnalytics', ()
     assert.equal(checklist.length, 1);
     assert.ok(checklist[0].label.startsWith('[OR] '));
   });
+
+  it('emits linked subRules with parentId and subOperator in toChecklistRules', () => {
+    const doc = createEmptyStrategyV2('simple', 'active');
+    doc.riskAndExit.maxRiskPerTrade = '';
+    doc.marketConditions.items = [
+      {
+        id: 'main-trend',
+        label: 'Alignment check of trends',
+        category: 'market_condition',
+        conditionType: 'custom',
+        required: true,
+        order: 0,
+        subOperator: 'OR',
+        subRules: [
+          {
+            id: 'sub-up',
+            label: 'UP trend in All time frame',
+            category: 'market_condition',
+            conditionType: 'custom',
+            required: false,
+            order: 0,
+          },
+          {
+            id: 'sub-down',
+            label: 'Down trend in All time frame',
+            category: 'market_condition',
+            conditionType: 'custom',
+            required: false,
+            order: 1,
+          },
+        ],
+      },
+    ];
+
+    const checklist = toChecklistRules({ rules: doc, is_active: true });
+    assert.equal(checklist.length, 3);
+    assert.equal(checklist[0].id, 'main-trend');
+    assert.equal(checklist[0].parentId, null);
+    assert.equal(checklist[0].subOperator, 'OR');
+    assert.equal(checklist[1].id, 'sub-up');
+    assert.equal(checklist[1].parentId, 'main-trend');
+    assert.equal(checklist[1].required, false);
+    assert.equal(checklist[2].id, 'sub-down');
+    assert.equal(checklist[2].parentId, 'main-trend');
+    assert.equal(checklist[2].required, false);
+  });
 });
