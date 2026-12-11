@@ -111,10 +111,10 @@ export default function ProfilePage() {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-100">
-          Profile &amp; Avatar Settings
+        <h1 className="text-2xl font-bold tracking-tight text-[#F3F5F4]">
+          Settings &amp; Profile
         </h1>
-        <p className="text-sm text-slate-400 mt-1">
+        <p className="text-sm text-[#A3ADAC] mt-1">
           Manage your trader identity, profile picture, and default P&amp;L display currency.
         </p>
       </div>
@@ -140,8 +140,8 @@ export default function ProfilePage() {
       )}
 
       {/* Avatar Card */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300 mb-4">
+      <div className="rounded-2xl border border-[#1A4040]/75 bg-[#111A1A] p-6">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-[#A3ADAC] mb-4">
           Profile Picture
         </h2>
         <div className="flex flex-col sm:flex-row sm:items-center gap-5">
@@ -150,10 +150,10 @@ export default function ProfilePage() {
               <img
                 src={avatarUrl}
                 alt={displayName || 'Trader avatar'}
-                className="h-20 w-20 rounded-full object-cover border-2 border-slate-700 bg-slate-800"
+                className="h-20 w-20 rounded-full object-cover border-2 border-[#1A4040] bg-[#172222]"
               />
             ) : (
-              <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-slate-700 bg-emerald-500/15 text-xl font-bold text-emerald-300">
+              <div className="flex h-20 w-20 items-center justify-center rounded-full border-2 border-[#1A4040] bg-[#172222] text-xl font-bold text-[#EDCB5C]">
                 {initials}
               </div>
             )}
@@ -172,12 +172,12 @@ export default function ProfilePage() {
               type="button"
               disabled={uploadingAvatar}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800 hover:bg-slate-700 disabled:opacity-60 px-4 py-2 text-sm font-medium text-slate-100 transition cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl border border-[#1A4040] bg-[#172222] hover:border-[#EDCB5C]/50 disabled:opacity-60 px-4 py-2 text-sm font-medium text-[#F3F5F4] transition cursor-pointer"
             >
-              <Camera className="h-4 w-4 text-emerald-400" />
+              <Camera className="h-4 w-4 text-[#EDCB5C]" />
               {uploadingAvatar ? 'Uploading...' : 'Upload New Photo'}
             </button>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#697776]">
               Accepted formats: JPG, PNG, WebP. Maximum file size: 2MB.
             </p>
           </div>
@@ -187,21 +187,21 @@ export default function ProfilePage() {
       {/* Preferences Form */}
       <form
         onSubmit={handleSaveProfile}
-        className="rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-5"
+        className="rounded-2xl border border-[#1A4040]/75 bg-[#111A1A] p-6 space-y-5"
       >
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-[#A3ADAC]">
           Trader Preferences
         </h2>
 
         <div>
           <label
             htmlFor="profile-display-name"
-            className="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5"
+            className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
           >
             Display Name
           </label>
           <div className="relative">
-            <User className="h-4 w-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <User className="h-4 w-4 text-[#697776] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               id="profile-display-name"
               type="text"
@@ -209,13 +209,13 @@ export default function ProfilePage() {
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Your trader name"
-              className="w-full rounded-xl bg-slate-950 border border-slate-800 pl-10 pr-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-xl bg-[#090D0E] border border-[#1A4040] pl-10 pr-4 py-2.5 text-sm text-[#F3F5F4] placeholder:text-[#697776] focus:outline-none focus:border-[#EDCB5C]"
             />
           </div>
         </div>
 
         <div>
-          <label className="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-2">
+          <label className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-2">
             Default Currency
           </label>
           <div className="grid grid-cols-2 gap-3">
@@ -224,8 +224,8 @@ export default function ProfilePage() {
               onClick={() => setDefaultCurrency('USD')}
               className={`flex items-center justify-center gap-2 rounded-xl border py-3 text-sm font-semibold transition cursor-pointer ${
                 defaultCurrency === 'USD'
-                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                  : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200'
+                  ? 'border-[#EDCB5C] bg-[#172222] text-[#EDCB5C]'
+                  : 'border-[#1A4040] bg-[#090D0E] text-[#A3ADAC] hover:text-[#F3F5F4]'
               }`}
             >
               <DollarSign className="h-4 w-4" />
@@ -236,8 +236,8 @@ export default function ProfilePage() {
               onClick={() => setDefaultCurrency('INR')}
               className={`flex items-center justify-center gap-2 rounded-xl border py-3 text-sm font-semibold transition cursor-pointer ${
                 defaultCurrency === 'INR'
-                  ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300'
-                  : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200'
+                  ? 'border-[#EDCB5C] bg-[#172222] text-[#EDCB5C]'
+                  : 'border-[#1A4040] bg-[#090D0E] text-[#A3ADAC] hover:text-[#F3F5F4]'
               }`}
             >
               <IndianRupee className="h-4 w-4" />
@@ -246,11 +246,11 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        <div className="pt-2 flex justify-end border-t border-slate-800">
+        <div className="pt-2 flex justify-end border-t border-[#1A4040]/70">
           <button
             type="submit"
             disabled={savingProfile}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 px-5 py-2.5 text-sm font-semibold text-slate-950 transition cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#EDCB5C] hover:bg-[#F29F05] disabled:opacity-60 px-5 py-2.5 text-sm font-semibold text-[#090D0E] transition cursor-pointer"
           >
             <Save className="h-4 w-4" />
             {savingProfile ? 'Saving...' : 'Save Changes'}

@@ -21,8 +21,12 @@ export function computeAdherenceScore(ruleAudit: RuleAuditItem[]): number {
   if (!ruleAudit || ruleAudit.length === 0) {
     return 100;
   }
-  const followedCount = ruleAudit.filter((item) => item.followed).length;
-  return Math.round((followedCount / ruleAudit.length) * 10000) / 100;
+  const applicable = ruleAudit.filter((item) => item.status !== 'na');
+  if (applicable.length === 0) {
+    return 100;
+  }
+  const followedCount = applicable.filter((item) => item.followed).length;
+  return Math.round((followedCount / applicable.length) * 10000) / 100;
 }
 
 export interface TradeKpis {
@@ -173,12 +177,15 @@ export interface TradeFilterOptions {
   strategyId: string; // 'ALL' or strategy UUID
   discipline: 'ALL' | 'FOLLOWED' | 'BROKEN';
   direction?: 'ALL' | 'Long' | 'Short';
+  search?: string;
 }
 
 export function filterTrades(
   trades: Trade[],
   filters: TradeFilterOptions
 ): Trade[] {
+  const query = (filters.search ?? '').trim().toLowerCase();
+
   return trades.filter((trade) => {
     if (filters.result !== 'ALL' && trade.result !== filters.result) {
       return false;
@@ -200,6 +207,13 @@ export function filterTrades(
 
     if (filters.discipline === 'BROKEN' && Number(trade.adherence_score) >= 100) {
       return false;
+    }
+
+    if (query) {
+      const hay = `${trade.symbol} ${trade.strategy_name_snapshot} ${trade.notes ?? ''}`.toLowerCase();
+      if (!hay.includes(query)) {
+        return false;
+      }
     }
 
     return true;
@@ -447,7 +461,15 @@ export function buildTradeExportRows(
 
     const checklistDetails = Array.isArray(trade.rule_audit)
       ? trade.rule_audit
-          .map((rule) => `[${rule.followed ? 'PASS' : 'VIOLATED'}] ${rule.label}`)
+          .map((rule) => {
+            const tag =
+              rule.status === 'na'
+                ? 'N/A'
+                : rule.followed
+                ? 'PASS'
+                : 'VIOLATED';
+            return `[${tag}] ${rule.label}`;
+          })
           .join('; ')
       : '';
 
@@ -466,4 +488,228 @@ export function buildTradeExportRows(
       Notes: trade.notes ?? '',
     } as TradeExportRow;
   });
+}
+
+export interface BreakdownPerformanceRow {
+  key: string;
+  label: string;
+  trades: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  netPnl: number;
+  avgAdherence: number;
+}
+
+export interface AdherenceComparison {
+  adherentCount: number;
+  adherentNetPnl: number;
+  adherentWinRate: number | null;
+  adherentAvgPnl: number | null;
+  nonAdherentCount: number;
+  nonAdherentNetPnl: number;
+  nonAdherentWinRate: number | null;
+  nonAdherentAvgPnl: number | null;
+}
+
+export interface ViolatedRuleStat {
+  label: string;
+  count: number;
+}
+
+export interface AdvancedAnalytics {
+  grossProfit: number;
+  grossLoss: number;
+  profitFactor: number | null;
+  maxDrawdown: number;
+  avgWin: number | null;
+  avgLoss: number | null;
+  expectancy: number | null;
+  strategyPerformance: BreakdownPerformanceRow[];
+  instrumentPerformance: BreakdownPerformanceRow[];
+  adherenceComparison: AdherenceComparison;
+  mostViolatedRules: ViolatedRuleStat[];
+}
+
+export function computeAdvancedAnalytics(trades: Trade[]): AdvancedAnalytics {
+  let grossProfit = 0;
+  let grossLoss = 0;
+  let winCount = 0;
+  let lossCount = 0;
+
+  let adherentCount = 0;
+  let adherentNetPnl = 0;
+  let adherentWins = 0;
+  let nonAdherentCount = 0;
+  let nonAdherentNetPnl = 0;
+  let nonAdherentWins = 0;
+
+  const byStrategy = new Map<
+    string,
+    { label: string; trades: number; wins: number; losses: number; netPnl: number; adherenceSum: number }
+  >();
+  const byInstrument = new Map<
+    string,
+    { label: string; trades: number; wins: number; losses: number; netPnl: number; adherenceSum: number }
+  >();
+  const violatedCounts = new Map<string, { label: string; count: number }>();
+
+  // Chronological order for accurate peak-to-trough max drawdown
+  const chronological = [...trades].sort(
+    (a, b) => new Date(a.traded_at).getTime() - new Date(b.traded_at).getTime()
+  );
+
+  let equity = 0;
+  let peak = 0;
+  let maxDrawdown = 0;
+
+  for (const trade of chronological) {
+    const pnl = Number(trade.pnl_amount) || 0;
+    const score = Number(trade.adherence_score) || 0;
+
+    equity += pnl;
+    if (equity > peak) {
+      peak = equity;
+    }
+    const drawdown = peak - equity;
+    if (drawdown > maxDrawdown) {
+      maxDrawdown = drawdown;
+    }
+
+    if (pnl > 0) {
+      grossProfit += pnl;
+    } else if (pnl < 0) {
+      grossLoss += Math.abs(pnl);
+    }
+
+    if (trade.result === 'Win') winCount += 1;
+    else if (trade.result === 'Loss') lossCount += 1;
+
+    if (score === 100) {
+      adherentCount += 1;
+      adherentNetPnl += pnl;
+      if (trade.result === 'Win') adherentWins += 1;
+    } else {
+      nonAdherentCount += 1;
+      nonAdherentNetPnl += pnl;
+      if (trade.result === 'Win') nonAdherentWins += 1;
+    }
+
+    const stratKey = trade.strategy_id ?? `name::${trade.strategy_name_snapshot}`;
+    const stratRow = byStrategy.get(stratKey) ?? {
+      label: trade.strategy_name_snapshot || 'Discretionary',
+      trades: 0,
+      wins: 0,
+      losses: 0,
+      netPnl: 0,
+      adherenceSum: 0,
+    };
+    stratRow.trades += 1;
+    if (trade.result === 'Win') stratRow.wins += 1;
+    else if (trade.result === 'Loss') stratRow.losses += 1;
+    stratRow.netPnl += pnl;
+    stratRow.adherenceSum += score;
+    byStrategy.set(stratKey, stratRow);
+
+    const symKey = (trade.symbol || 'UNKNOWN').toUpperCase();
+    const symRow = byInstrument.get(symKey) ?? {
+      label: symKey,
+      trades: 0,
+      wins: 0,
+      losses: 0,
+      netPnl: 0,
+      adherenceSum: 0,
+    };
+    symRow.trades += 1;
+    if (trade.result === 'Win') symRow.wins += 1;
+    else if (trade.result === 'Loss') symRow.losses += 1;
+    symRow.netPnl += pnl;
+    symRow.adherenceSum += score;
+    byInstrument.set(symKey, symRow);
+
+    if (Array.isArray(trade.rule_audit)) {
+      for (const rule of trade.rule_audit) {
+        if (!rule.followed && rule.status !== 'na') {
+          const cleanLabel = rule.label.trim();
+          if (!cleanLabel) continue;
+          const existing = violatedCounts.get(cleanLabel) ?? {
+            label: cleanLabel,
+            count: 0,
+          };
+          existing.count += 1;
+          violatedCounts.set(cleanLabel, existing);
+        }
+      }
+    }
+  }
+
+  const profitFactor =
+    grossLoss > 0
+      ? Math.round((grossProfit / grossLoss) * 100) / 100
+      : null;
+
+  const avgWin =
+    winCount > 0 ? Math.round((grossProfit / winCount) * 100) / 100 : null;
+  const avgLoss =
+    lossCount > 0 ? Math.round((grossLoss / lossCount) * 100) / 100 : null;
+  const expectancy =
+    trades.length > 0
+      ? Math.round(((grossProfit - grossLoss) / trades.length) * 100) / 100
+      : null;
+
+  const toBreakdownRows = (
+    map: Map<
+      string,
+      { label: string; trades: number; wins: number; losses: number; netPnl: number; adherenceSum: number }
+    >
+  ): BreakdownPerformanceRow[] =>
+    Array.from(map.entries())
+      .map(([key, r]) => ({
+        key,
+        label: r.label,
+        trades: r.trades,
+        wins: r.wins,
+        losses: r.losses,
+        winRate: Math.round((r.wins / r.trades) * 1000) / 10,
+        netPnl: Math.round(r.netPnl * 100) / 100,
+        avgAdherence: Math.round((r.adherenceSum / r.trades) * 10) / 10,
+      }))
+      .sort((a, b) => b.netPnl - a.netPnl);
+
+  return {
+    grossProfit: Math.round(grossProfit * 100) / 100,
+    grossLoss: Math.round(grossLoss * 100) / 100,
+    profitFactor,
+    maxDrawdown: Math.round(maxDrawdown * 100) / 100,
+    avgWin,
+    avgLoss,
+    expectancy,
+    strategyPerformance: toBreakdownRows(byStrategy),
+    instrumentPerformance: toBreakdownRows(byInstrument),
+    adherenceComparison: {
+      adherentCount,
+      adherentNetPnl: Math.round(adherentNetPnl * 100) / 100,
+      adherentWinRate:
+        adherentCount > 0
+          ? Math.round((adherentWins / adherentCount) * 1000) / 10
+          : null,
+      adherentAvgPnl:
+        adherentCount > 0
+          ? Math.round((adherentNetPnl / adherentCount) * 100) / 100
+          : null,
+      nonAdherentCount,
+      nonAdherentNetPnl: Math.round(nonAdherentNetPnl * 100) / 100,
+      nonAdherentWinRate:
+        nonAdherentCount > 0
+          ? Math.round((nonAdherentWins / nonAdherentCount) * 1000) / 10
+          : null,
+      nonAdherentAvgPnl:
+        nonAdherentCount > 0
+          ? Math.round((nonAdherentNetPnl / nonAdherentCount) * 100) / 100
+          : null,
+    },
+    mostViolatedRules: Array.from(violatedCounts.values())
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 8),
+  };
 }

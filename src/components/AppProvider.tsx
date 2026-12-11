@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type Dispatch,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type SetStateAction,
 } from 'react';
@@ -72,7 +73,7 @@ interface AppContextValue {
   setTrades: Dispatch<SetStateAction<Trade[]>>;
   isRefreshing: boolean;
   refreshData: (force?: boolean) => Promise<void>;
-  openNewTradeModal: () => void;
+  openNewTradeModal: (preselectedStrategyId?: string | ReactMouseEvent<HTMLElement>) => void;
   openEditTradeModal: (trade: Trade) => void;
   closeTradeModal: () => void;
 }
@@ -110,6 +111,7 @@ export default function AppProvider({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
+  const [preselectedStrategyId, setPreselectedStrategyId] = useState<string | undefined>(undefined);
 
   const lastFetchedAtRef = useRef<number>(0);
   const refreshingRef = useRef<boolean>(false);
@@ -179,19 +181,22 @@ export default function AppProvider({
     };
   }, [refreshData]);
 
-  const openNewTradeModal = useCallback(() => {
+  const openNewTradeModal = useCallback((strategyId?: string | ReactMouseEvent<HTMLElement>) => {
     setEditingTrade(null);
+    setPreselectedStrategyId(typeof strategyId === 'string' ? strategyId : undefined);
     setModalOpen(true);
   }, []);
 
   const openEditTradeModal = useCallback((trade: Trade) => {
     setEditingTrade(trade);
+    setPreselectedStrategyId(undefined);
     setModalOpen(true);
   }, []);
 
   const closeTradeModal = useCallback(() => {
     setModalOpen(false);
     setEditingTrade(null);
+    setPreselectedStrategyId(undefined);
   }, []);
 
   return (
@@ -212,16 +217,17 @@ export default function AppProvider({
         closeTradeModal,
       }}
     >
-      <div className="min-h-screen flex flex-col bg-slate-950 text-slate-100">
+      <div className="min-h-screen flex flex-col bg-[#090D0E] text-[#F3F5F4]">
         <Navbar />
-        <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
           {children}
         </main>
         {modalOpen && (
           <TradeModal
-            key={editingTrade?.id ?? 'new'}
+            key={editingTrade?.id ?? `new-${preselectedStrategyId ?? 'default'}`}
             isOpen={modalOpen}
             editingTrade={editingTrade}
+            preselectedStrategyId={preselectedStrategyId}
             onClose={closeTradeModal}
           />
         )}

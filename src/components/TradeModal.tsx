@@ -2,18 +2,14 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import {
-  AlertCircle,
-  CheckSquare,
-  Square,
-  X,
-} from 'lucide-react';
+import { AlertCircle, CheckCircle2, MinusCircle, X, XCircle } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { createTrade, updateTrade } from '@/lib/db/journal';
-import { getNodeMeta, orderStrategyRulesByFlow } from '@/lib/strategyNodes';
+import { getStrategySummary, toChecklistRules } from '@/lib/strategyAdapter';
 import { computeAdherenceScore, sortTradesByDateDesc } from '@/lib/trading';
 import type {
   RuleAuditItem,
+  RuleAuditStatus,
   SaveTradeInput,
   Strategy,
   Trade,
@@ -25,6 +21,7 @@ import { useAppContext } from '@/components/AppProvider';
 interface TradeModalProps {
   isOpen: boolean;
   editingTrade: Trade | null;
+  preselectedStrategyId?: string;
   onClose: () => void;
 }
 
@@ -39,27 +36,66 @@ function toLocalDateTimeInput(isoString?: string): string {
   )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
+function buildInitialAuditFromStrategy(strategy: Strategy | null): RuleAuditItem[] {
+  if (!strategy) return [];
+  return toChecklistRules(strategy).map((r) => ({
+    id: r.id,
+    label: r.label,
+    followed: false,
+    status: 'violated' as RuleAuditStatus,
+    kind: r.kind,
+    category: r.category,
+    required: r.required,
+  }));
+}
+
+function getRuleStatus(item: RuleAuditItem): RuleAuditStatus {
+  if (item.status === 'na') return 'na';
+  return item.followed ? 'followed' : 'violated';
+}
+
 export default function TradeModal({
   isOpen,
   editingTrade,
+  preselectedStrategyId,
   onClose,
 }: TradeModalProps) {
   const { userId, strategies, profile, setTrades } = useAppContext();
 
+  const selectableStrategies = useMemo(
+    () =>
+      strategies.filter((s) => {
+        const status = getStrategySummary(s).status;
+        if (editingTrade && editingTrade.strategy_id === s.id) return true;
+        return status !== 'archived';
+      }),
+    [strategies, editingTrade]
+  );
+
   const activeStrategies = useMemo(
-    () => strategies.filter((s) => s.is_active),
-    [strategies]
+    () => selectableStrategies.filter((s) => s.is_active),
+    [selectableStrategies]
   );
 
   const availableStrategies = useMemo(
-    () => (activeStrategies.length > 0 ? activeStrategies : strategies),
-    [activeStrategies, strategies]
+    () => (activeStrategies.length > 0 ? activeStrategies : selectableStrategies),
+    [activeStrategies, selectableStrategies]
   );
 
-  const defaultStrategy = availableStrategies[0] ?? null;
+  const defaultStrategy = useMemo(() => {
+    if (preselectedStrategyId) {
+      const pre = strategies.find((s) => s.id === preselectedStrategyId);
+      if (pre) return pre;
+    }
+    return availableStrategies[0] ?? null;
+  }, [preselectedStrategyId, strategies, availableStrategies]);
 
   const [strategyId, setStrategyId] = useState<string>(
-    editingTrade ? editingTrade.strategy_id || '' : defaultStrategy ? defaultStrategy.id : ''
+    editingTrade
+      ? editingTrade.strategy_id || ''
+      : defaultStrategy
+      ? defaultStrategy.id
+      : ''
   );
   const [symbol, setSymbol] = useState(editingTrade ? editingTrade.symbol : '');
   const [direction, setDirection] = useState<TradeDirection>(
@@ -81,23 +117,21 @@ export default function TradeModal({
     editingTrade ? editingTrade.result : 'Win'
   );
   const [tradedAt, setTradedAt] = useState(
-    editingTrade ? toLocalDateTimeInput(editingTrade.traded_at) : toLocalDateTimeInput()
+    editingTrade
+      ? toLocalDateTimeInput(editingTrade.traded_at)
+      : toLocalDateTimeInput()
   );
   const [notes, setNotes] = useState(editingTrade?.notes || '');
   const [ruleAudit, setRuleAudit] = useState<RuleAuditItem[]>(() => {
     if (editingTrade) {
-      return Array.isArray(editingTrade.rule_audit) ? editingTrade.rule_audit : [];
-    }
-    return defaultStrategy
-      ? orderStrategyRulesByFlow(defaultStrategy.rules)
-          .filter((r) => r.kind !== 'note')
-          .map((r) => ({
-            id: r.id,
-            label: r.label,
-            followed: false,
-            kind: r.kind,
+      return Array.isArray(editingTrade.rule_audit)
+        ? editingTrade.rule_audit.map((r) => ({
+            ...r,
+            status: getRuleStatus(r),
           }))
-      : [];
+        : [];
+    }
+    return buildInitialAuditFromStrategy(defaultStrategy);
   });
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -105,32 +139,31 @@ export default function TradeModal({
   function handleStrategyChange(nextId: string) {
     setStrategyId(nextId);
     const found: Strategy | undefined = strategies.find((s) => s.id === nextId);
-    if (!found) {
-      setRuleAudit([]);
-      return;
-    }
-    setRuleAudit(
-      orderStrategyRulesByFlow(found.rules)
-        .filter((rule) => rule.kind !== 'note')
-        .map((rule) => ({
-          id: rule.id,
-          label: rule.label,
-          followed: false,
-          kind: rule.kind,
-        }))
-    );
+    setRuleAudit(buildInitialAuditFromStrategy(found ?? null));
   }
 
-  function toggleRule(ruleId: string) {
+  function setRuleStatus(ruleId: string, nextStatus: RuleAuditStatus) {
     setRuleAudit((prev) =>
       prev.map((item) =>
-        item.id === ruleId ? { ...item, followed: !item.followed } : item
+        item.id === ruleId
+          ? {
+              ...item,
+              status: nextStatus,
+              followed: nextStatus === 'followed',
+            }
+          : item
       )
     );
   }
 
-  function setAllRules(followed: boolean) {
-    setRuleAudit((prev) => prev.map((item) => ({ ...item, followed })));
+  function setAllRules(status: 'followed' | 'violated') {
+    setRuleAudit((prev) =>
+      prev.map((item) => ({
+        ...item,
+        status,
+        followed: status === 'followed',
+      }))
+    );
   }
 
   const adherenceScore = useMemo(
@@ -138,8 +171,13 @@ export default function TradeModal({
     [ruleAudit]
   );
 
+  const applicableCount = useMemo(
+    () => ruleAudit.filter((r) => getRuleStatus(r) !== 'na').length,
+    [ruleAudit]
+  );
+
   const followedCount = useMemo(
-    () => ruleAudit.filter((r) => r.followed).length,
+    () => ruleAudit.filter((r) => getRuleStatus(r) === 'followed').length,
     [ruleAudit]
   );
 
@@ -177,7 +215,9 @@ export default function TradeModal({
       !Number.isFinite(parsedSize) ||
       !Number.isFinite(parsedPnl)
     ) {
-      setError('Entry price, exit price, position size, and P&L must be valid numbers.');
+      setError(
+        'Entry price, exit price, position size, and P&L must be valid numbers.'
+      );
       return;
     }
 
@@ -197,7 +237,8 @@ export default function TradeModal({
       return;
     }
 
-    const selectedStrategy = strategies.find((s) => s.id === strategyId) ?? null;
+    const selectedStrategy =
+      strategies.find((s) => s.id === strategyId) ?? null;
     const preserveDeletedStrategyName =
       editingTrade &&
       editingTrade.strategy_id === null &&
@@ -246,9 +287,7 @@ export default function TradeModal({
 
       onClose();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to save trade.'
-      );
+      setError(err instanceof Error ? err.message : 'Failed to save trade.');
     } finally {
       setSaving(false);
     }
@@ -263,21 +302,21 @@ export default function TradeModal({
           onClose();
         }
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="trade-modal-title"
     >
-      <div className="w-full max-w-2xl rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl shadow-black/70 my-8 overflow-hidden">
-        <div className="flex items-center justify-between border-b border-slate-800 px-6 py-4">
+      <div className="w-full max-w-2xl rounded-2xl border border-[#1A4040] bg-[#111A1A] shadow-2xl shadow-black/80 my-8 overflow-hidden">
+        <div className="flex items-center justify-between border-b border-[#1A4040]/75 px-6 py-4">
           <div>
             <h2
               id="trade-modal-title"
-              className="text-lg font-semibold text-slate-100"
+              className="text-lg font-semibold text-[#F3F5F4]"
             >
               {editingTrade ? 'Edit Trade Execution' : 'Log New Trade'}
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#A3ADAC]">
               Audit your strategy rules and record execution P&amp;L.
             </p>
           </div>
@@ -285,13 +324,16 @@ export default function TradeModal({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100 transition cursor-pointer"
+            className="rounded-lg p-1.5 text-[#A3ADAC] hover:bg-[#172222] hover:text-[#F3F5F4] transition cursor-pointer"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+        <form
+          onSubmit={handleSubmit}
+          className="p-6 space-y-5 max-h-[80vh] overflow-y-auto"
+        >
           {error && (
             <div
               role="alert"
@@ -307,14 +349,14 @@ export default function TradeModal({
             <div className="flex items-center justify-between mb-1.5">
               <label
                 htmlFor="trade-strategy"
-                className="block text-xs font-medium uppercase tracking-wider text-slate-400"
+                className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC]"
               >
                 Strategy Playbook
               </label>
               <Link
                 href="/strategies"
                 onClick={onClose}
-                className="text-xs text-emerald-400 hover:text-emerald-300 transition"
+                className="text-xs text-[#EDCB5C] hover:text-[#F29F05] transition"
               >
                 Manage Strategies
               </Link>
@@ -323,33 +365,42 @@ export default function TradeModal({
               id="trade-strategy"
               value={strategyId}
               onChange={(e) => handleStrategyChange(e.target.value)}
-              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+              className="w-full rounded-xl bg-[#090D0E] border border-[#1A4040] px-3.5 py-2.5 text-sm text-[#F3F5F4] focus:outline-none focus:border-[#EDCB5C]"
             >
-              {strategies.length === 0 ? (
+              {selectableStrategies.length === 0 ? (
                 <option value="">No strategies created yet (Discretionary)</option>
               ) : (
                 <>
                   <option value="">Discretionary (No Strategy)</option>
-                  {strategies.map((strategy) => (
-                    <option key={strategy.id} value={strategy.id}>
-                      {strategy.name}
-                      {!strategy.is_active ? ' (Inactive)' : ''}
-                    </option>
-                  ))}
+                  {selectableStrategies.map((strategy) => {
+                    const status = getStrategySummary(strategy).status;
+                    const suffix =
+                      status === 'archived'
+                        ? ' (Archived)'
+                        : !strategy.is_active
+                        ? ' (Draft)'
+                        : '';
+                    return (
+                      <option key={strategy.id} value={strategy.id}>
+                        {strategy.name}
+                        {suffix}
+                      </option>
+                    );
+                  })}
                 </>
               )}
             </select>
           </div>
 
           {/* Dynamic Rule Audit Checklist */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+          <div className="rounded-xl border border-[#1A4040]/75 bg-[#0E1415] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F3F5F4]">
                   Strategy Rule Audit
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Check every rule you strictly followed on this setup.
+                <p className="text-xs text-[#697776]">
+                  Mark each rule as Followed, Violated, or Not Applicable.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -357,83 +408,110 @@ export default function TradeModal({
                   <>
                     <button
                       type="button"
-                      onClick={() => setAllRules(true)}
-                      className="text-xs text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                      onClick={() => setAllRules('followed')}
+                      className="text-xs text-[#EDCB5C] hover:text-[#F29F05] cursor-pointer"
                     >
-                      All
+                      All Followed
                     </button>
-                    <span className="text-slate-700">|</span>
+                    <span className="text-[#1A4040]">|</span>
                     <button
                       type="button"
-                      onClick={() => setAllRules(false)}
-                      className="text-xs text-slate-400 hover:text-slate-200 cursor-pointer"
+                      onClick={() => setAllRules('violated')}
+                      className="text-xs text-[#A3ADAC] hover:text-[#F3F5F4] cursor-pointer"
                     >
-                      None
+                      Reset
                     </button>
                   </>
                 )}
                 <span
-                  className={`ml-2 rounded-lg px-2.5 py-1 text-xs font-mono font-semibold ${
+                  className={`ml-2 rounded-lg px-2.5 py-1 text-xs font-mono font-semibold border ${
                     adherenceScore === 100
-                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                       : adherenceScore >= 50
-                      ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                      : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                      : 'bg-rose-500/15 text-rose-400 border-rose-500/30'
                   }`}
                 >
-                  {ruleAudit.length > 0
-                    ? `${followedCount}/${ruleAudit.length} (${adherenceScore}%)`
-                    : '100% (No Rules)'}
+                  {applicableCount > 0
+                    ? `${followedCount}/${applicableCount} (${adherenceScore}%)`
+                    : '100% (No Applicable Rules)'}
                 </span>
               </div>
             </div>
 
             {ruleAudit.length === 0 ? (
-              <p className="text-xs text-slate-500 italic">
+              <p className="text-xs text-[#697776] italic">
                 No checklist rules attached to this selection.
               </p>
             ) : (
               <div className="space-y-2">
                 {ruleAudit.map((rule) => {
-                  const meta = rule.kind ? getNodeMeta(rule.kind) : null;
-                  const NodeIcon = meta?.icon;
+                  const status = getRuleStatus(rule);
                   return (
-                    <button
+                    <div
                       key={rule.id}
-                      type="button"
-                      onClick={() => toggleRule(rule.id)}
-                      className={`w-full flex items-start gap-3 rounded-lg border px-3 py-2 text-left text-sm transition cursor-pointer ${
-                        rule.followed
-                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-100'
-                          : 'border-slate-800 bg-slate-900/70 text-slate-300 hover:border-slate-700'
+                      className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-lg border px-3 py-2.5 text-sm transition ${
+                        status === 'followed'
+                          ? 'border-emerald-500/40 bg-emerald-500/10'
+                          : status === 'na'
+                          ? 'border-[#1A4040]/50 bg-[#111A1A]/60 opacity-75'
+                          : 'border-[#1A4040] bg-[#111A1A]'
                       }`}
                     >
-                      {rule.followed ? (
-                        <CheckSquare className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
-                      ) : (
-                        <Square className="h-4 w-4 shrink-0 mt-0.5 text-slate-500" />
-                      )}
                       <div className="flex-1 min-w-0 space-y-1">
-                        {meta && NodeIcon && (
-                          <span
-                            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase ${meta.badge}`}
-                          >
-                            <NodeIcon className="h-2.5 w-2.5" />
-                            {meta.label}
+                        {(rule.category || rule.kind) && (
+                          <span className="inline-flex rounded border border-[#1A4040] bg-[#172222] px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase text-[#EDCB5C]">
+                            {rule.category?.replace('_', ' ') ?? rule.kind}
                           </span>
                         )}
-                        <p className="whitespace-pre-wrap text-sm leading-snug">
+                        <p className="whitespace-pre-wrap text-xs sm:text-sm text-[#F3F5F4] leading-snug">
                           {rule.label}
                         </p>
                       </div>
-                      <span
-                        className={`shrink-0 mt-0.5 text-[11px] font-mono uppercase ${
-                          rule.followed ? 'text-emerald-400' : 'text-rose-400'
-                        }`}
+
+                      <div
+                        role="group"
+                        aria-label={`Audit status for ${rule.label}`}
+                        className="flex items-center gap-1 shrink-0"
                       >
-                        {rule.followed ? 'Followed' : 'Violated'}
-                      </span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => setRuleStatus(rule.id, 'followed')}
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-mono font-semibold border transition cursor-pointer ${
+                            status === 'followed'
+                              ? 'border-emerald-500/60 bg-emerald-500/20 text-emerald-300'
+                              : 'border-[#1A4040] bg-[#090D0E] text-[#697776] hover:text-[#A3ADAC]'
+                          }`}
+                        >
+                          <CheckCircle2 className="h-3 w-3" />
+                          Followed
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRuleStatus(rule.id, 'violated')}
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-mono font-semibold border transition cursor-pointer ${
+                            status === 'violated'
+                              ? 'border-rose-500/60 bg-rose-500/20 text-rose-300'
+                              : 'border-[#1A4040] bg-[#090D0E] text-[#697776] hover:text-[#A3ADAC]'
+                          }`}
+                        >
+                          <XCircle className="h-3 w-3" />
+                          Violated
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRuleStatus(rule.id, 'na')}
+                          className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-mono font-semibold border transition cursor-pointer ${
+                            status === 'na'
+                              ? 'border-[#EDCB5C]/50 bg-[#EDCB5C]/15 text-[#EDCB5C]'
+                              : 'border-[#1A4040] bg-[#090D0E] text-[#697776] hover:text-[#A3ADAC]'
+                          }`}
+                        >
+                          <MinusCircle className="h-3 w-3" />
+                          N/A
+                        </button>
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -445,7 +523,7 @@ export default function TradeModal({
             <div>
               <label
                 htmlFor="trade-symbol"
-                className="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5"
+                className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
               >
                 Symbol
               </label>
@@ -456,12 +534,12 @@ export default function TradeModal({
                 value={symbol}
                 onChange={(e) => setSymbol(e.target.value)}
                 placeholder="XAUUSD / NIFTY"
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2 text-sm font-mono uppercase text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-[#090D0E] border border-[#1A4040] px-3.5 py-2 text-sm font-mono uppercase text-[#F3F5F4] placeholder:text-[#697776] focus:outline-none focus:border-[#EDCB5C]"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5">
+              <label className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5">
                 Direction
               </label>
               <div className="grid grid-cols-2 gap-2">
@@ -475,7 +553,7 @@ export default function TradeModal({
                         ? dir === 'Long'
                           ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
                           : 'border-rose-500/50 bg-rose-500/15 text-rose-300'
-                        : 'border-slate-800 bg-slate-950 text-slate-400 hover:text-slate-200'
+                        : 'border-[#1A4040] bg-[#090D0E] text-[#A3ADAC] hover:text-[#F3F5F4]'
                     }`}
                   >
                     {dir}
@@ -487,7 +565,7 @@ export default function TradeModal({
             <div>
               <label
                 htmlFor="trade-result"
-                className="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5"
+                className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
               >
                 Result
               </label>
@@ -495,7 +573,7 @@ export default function TradeModal({
                 id="trade-result"
                 value={result}
                 onChange={(e) => setResult(e.target.value as TradeResult)}
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2 text-sm text-slate-100 focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-[#090D0E] border border-[#1A4040] px-3.5 py-2 text-sm text-[#F3F5F4] focus:outline-none focus:border-[#EDCB5C]"
               >
                 <option value="Win">Win</option>
                 <option value="Loss">Loss</option>
@@ -508,7 +586,7 @@ export default function TradeModal({
             <div>
               <label
                 htmlFor="entry-price"
-                className="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5"
+                className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
               >
                 Entry Price
               </label>
@@ -520,14 +598,14 @@ export default function TradeModal({
                 value={entryPrice}
                 onChange={(e) => setEntryPrice(e.target.value)}
                 placeholder="0.00"
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-[#090D0E] border border-[#1A4040] px-3 py-2 text-sm font-mono text-[#F3F5F4] focus:outline-none focus:border-[#EDCB5C]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="exit-price"
-                className="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5"
+                className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
               >
                 Exit Price
               </label>
@@ -539,14 +617,14 @@ export default function TradeModal({
                 value={exitPrice}
                 onChange={(e) => setExitPrice(e.target.value)}
                 placeholder="0.00"
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-[#090D0E] border border-[#1A4040] px-3 py-2 text-sm font-mono text-[#F3F5F4] focus:outline-none focus:border-[#EDCB5C]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="position-size"
-                className="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5"
+                className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
               >
                 Position Size
               </label>
@@ -558,14 +636,14 @@ export default function TradeModal({
                 value={positionSize}
                 onChange={(e) => setPositionSize(e.target.value)}
                 placeholder="1.0"
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-[#090D0E] border border-[#1A4040] px-3 py-2 text-sm font-mono text-[#F3F5F4] focus:outline-none focus:border-[#EDCB5C]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="pnl-amount"
-                className="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5"
+                className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
               >
                 P&amp;L ({currencyCode})
               </label>
@@ -577,7 +655,7 @@ export default function TradeModal({
                 value={pnlAmount}
                 onChange={(e) => setPnlAmount(e.target.value)}
                 placeholder="-150.00"
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-[#090D0E] border border-[#1A4040] px-3 py-2 text-sm font-mono text-[#F3F5F4] focus:outline-none focus:border-[#EDCB5C]"
               />
             </div>
           </div>
@@ -586,7 +664,7 @@ export default function TradeModal({
             <div>
               <label
                 htmlFor="traded-at"
-                className="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5"
+                className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
               >
                 Execution Date &amp; Time
               </label>
@@ -596,14 +674,14 @@ export default function TradeModal({
                 required
                 value={tradedAt}
                 onChange={(e) => setTradedAt(e.target.value)}
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2 text-sm font-mono text-slate-100 focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-[#090D0E] border border-[#1A4040] px-3.5 py-2 text-sm font-mono text-[#F3F5F4] focus:outline-none focus:border-[#EDCB5C]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="trade-notes"
-                className="block text-xs font-medium uppercase tracking-wider text-slate-400 mb-1.5"
+                className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
               >
                 Execution Notes
               </label>
@@ -613,23 +691,23 @@ export default function TradeModal({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Mindset, market context, mistakes..."
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500"
+                className="w-full rounded-xl bg-[#090D0E] border border-[#1A4040] px-3.5 py-2 text-sm text-[#F3F5F4] placeholder:text-[#697776] focus:outline-none focus:border-[#EDCB5C]"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+          <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#1A4040]/70">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-700 bg-slate-800/60 hover:bg-slate-800 px-4 py-2 text-sm font-medium text-slate-300 transition cursor-pointer"
+              className="rounded-xl border border-[#1A4040] bg-[#172222] hover:bg-[#1A4040]/60 px-4 py-2 text-sm font-medium text-[#A3ADAC] transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 px-5 py-2 text-sm font-semibold text-slate-950 transition cursor-pointer"
+              className="rounded-xl bg-[#EDCB5C] hover:bg-[#F29F05] disabled:opacity-60 px-5 py-2 text-sm font-semibold text-[#090D0E] transition cursor-pointer"
             >
               {saving
                 ? 'Saving...'

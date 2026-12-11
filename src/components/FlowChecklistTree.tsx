@@ -16,6 +16,7 @@ import {
   type TreeOrientation,
 } from '@/lib/strategyNodes';
 import { computeAdherenceScore } from '@/lib/trading';
+import { parseStrategyRules } from '@/lib/strategyAdapter';
 import type { Strategy } from '@/types/journal';
 
 interface FlowChecklistTreeProps {
@@ -31,10 +32,12 @@ export default function FlowChecklistTree({
     useState<TreeOrientation>('horizontal');
   const [checkedIds, setCheckedIds] = useState<Record<string, boolean>>({});
 
-  const layout = useMemo(
-    () => buildDecisionTreeLayout(strategy.rules, orientation),
-    [strategy.rules, orientation]
-  );
+  const layout = useMemo(() => {
+    const flowRules = Array.isArray(strategy.rules)
+      ? strategy.rules
+      : parseStrategyRules(strategy.rules, strategy.is_active).legacyFlowNodes;
+    return buildDecisionTreeLayout(flowRules, orientation);
+  }, [strategy.rules, strategy.is_active, orientation]);
 
   const trackableNodes = useMemo(
     () => layout.nodes.filter((n) => n.rule.kind !== 'note'),

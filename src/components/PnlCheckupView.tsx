@@ -55,6 +55,7 @@ export default function PnlCheckupView({
     result: 'ALL',
     strategyId: 'ALL',
     discipline: 'ALL',
+    search: '',
   });
   const [expandedTradeIds, setExpandedTradeIds] = useState<Record<string, boolean>>({});
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -91,7 +92,7 @@ export default function PnlCheckupView({
     >();
     for (const trade of filteredTrades) {
       for (const rule of trade.rule_audit ?? []) {
-        if (!rule.followed) {
+        if (!rule.followed && rule.status !== 'na') {
           const key = `${rule.kind ?? 'rule'}::${rule.label}`;
           const existing = counts.get(key) ?? {
             label: rule.label,
@@ -418,6 +419,19 @@ export default function PnlCheckupView({
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <input
+              type="search"
+              aria-label="Search trades"
+              value={filters.search ?? ''}
+              onChange={(e) =>
+                setFilters((prev) => ({
+                  ...prev,
+                  search: e.target.value,
+                }))
+              }
+              placeholder="Search symbol, strategy, notes..."
+              className="rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-[#EDCB5C] w-52"
+            />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {/* Result filter */}
               <select
@@ -606,8 +620,9 @@ export default function PnlCheckupView({
                               Array.isArray(trade.rule_audit) && (
                                 <span className="text-[10px] font-mono text-rose-400">
                                   {
-                                    trade.rule_audit.filter((r) => !r.followed)
-                                      .length
+                                    trade.rule_audit.filter(
+                                      (r) => !r.followed && r.status !== 'na'
+                                    ).length
                                   }{' '}
                                   violated
                                 </span>
@@ -695,11 +710,16 @@ export default function PnlCheckupView({
                                     Rule Audit Breakdown
                                   </h4>
                                   {Array.isArray(trade.rule_audit) &&
-                                    trade.rule_audit.some((r) => !r.followed) && (
+                                    trade.rule_audit.some(
+                                      (r) => !r.followed && r.status !== 'na'
+                                    ) && (
                                       <span className="text-[11px] font-mono text-rose-400">
                                         Violated:{' '}
                                         {trade.rule_audit
-                                          .filter((r) => !r.followed)
+                                          .filter(
+                                            (r) =>
+                                              !r.followed && r.status !== 'na'
+                                          )
                                           .map((r) => r.label)
                                           .join(' · ')}
                                       </span>
@@ -713,16 +733,23 @@ export default function PnlCheckupView({
                                         ? getNodeMeta(rule.kind)
                                         : null;
                                       const NodeIcon = meta?.icon;
+                                      const isNa = rule.status === 'na';
                                       return (
                                         <div
                                           key={rule.id}
                                           className={`flex items-start gap-2.5 rounded-xl border px-3 py-2 text-xs ${
-                                            rule.followed
+                                            isNa
+                                              ? 'border-[#1A4040] bg-[#172222]/70 text-[#A3ADAC]'
+                                              : rule.followed
                                               ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
                                               : 'border-rose-500/30 bg-rose-500/10 text-rose-200'
                                           }`}
                                         >
-                                          {rule.followed ? (
+                                          {isNa ? (
+                                            <span className="shrink-0 mt-0.5 font-mono text-[10px] font-bold text-[#EDCB5C]">
+                                              N/A
+                                            </span>
+                                          ) : rule.followed ? (
                                             <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
                                           ) : (
                                             <XCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
