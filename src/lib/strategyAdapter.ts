@@ -413,14 +413,26 @@ function flattenConditionalBlocks(
   }
 }
 
+function isTradeLoggingRule(rule: StrategyRule): boolean {
+  if (rule.category === 'risk_exit' || rule.category === 'invalidation') {
+    return false;
+  }
+  if (rule.kind === 'risk' || rule.kind === 'invalidate') {
+    return false;
+  }
+  return true;
+}
+
 /**
  * Extracts ordered, trackable checklist rules for TradeModal and Strategy Detail
  * from either a legacy StrategyRule[] or a StrategyDocumentV2.
  */
 export function toChecklistRules(
-  strategyOrRules: Pick<Strategy, 'rules' | 'is_active'> | StrategyRule[] | StrategyDocumentV2 | null | undefined
+  strategyOrRules: Pick<Strategy, 'rules' | 'is_active'> | StrategyRule[] | StrategyDocumentV2 | null | undefined,
+  options?: { tradeLoggingOnly?: boolean }
 ): StrategyRule[] {
   if (!strategyOrRules) return [];
+  const tradeLoggingOnly = Boolean(options?.tradeLoggingOnly);
 
   const rawRules =
     Array.isArray(strategyOrRules) || isStrategyDocumentV2(strategyOrRules)
@@ -428,9 +440,10 @@ export function toChecklistRules(
       : strategyOrRules.rules;
 
   if (Array.isArray(rawRules)) {
-    return orderStrategyRulesByFlow(rawRules).filter(
+    const filtered = orderStrategyRulesByFlow(rawRules).filter(
       (r) => r.kind !== 'note' && r.label.trim().length > 0
     );
+    return tradeLoggingOnly ? filtered.filter(isTradeLoggingRule) : filtered;
   }
 
   if (!isStrategyDocumentV2(rawRules)) {
@@ -441,21 +454,26 @@ export function toChecklistRules(
   const { doc } = parsed;
 
   if (doc.mode === 'flowchart' && doc.legacyFlowNodes && doc.legacyFlowNodes.length > 0) {
-    return orderStrategyRulesByFlow(doc.legacyFlowNodes).filter(
+    const filtered = orderStrategyRulesByFlow(doc.legacyFlowNodes).filter(
       (r) => r.kind !== 'note' && r.label.trim().length > 0
     );
+    return tradeLoggingOnly ? filtered.filter(isTradeLoggingRule) : filtered;
   }
 
   if (doc.mode === 'advanced') {
     const out: StrategyRule[] = [];
     flattenConditionalBlocks(doc.conditionalBlocks, out);
-    return out;
+    return tradeLoggingOnly ? out.filter(isTradeLoggingRule) : out;
   }
 
   // Simple 5-step builder checklist
   const checklist: StrategyRule[] = [];
   flattenConditionGroup(doc.marketConditions, 'if', checklist);
   flattenConditionGroup(doc.entryConditions, 'then', checklist);
+
+  if (tradeLoggingOnly) {
+    return checklist;
+  }
 
   const r = doc.riskAndExit;
   const structuredRiskFields: Array<{ id: string; label: string; kind: StrategyNodeKind; category: RuleCategory }> = [

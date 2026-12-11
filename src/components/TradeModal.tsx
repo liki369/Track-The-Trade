@@ -42,7 +42,7 @@ function toLocalDateTimeInput(isoString?: string): string {
 
 function buildInitialAuditFromStrategy(strategy: Strategy | null): RuleAuditItem[] {
   if (!strategy) return [];
-  return toChecklistRules(strategy).map((r) => ({
+  return toChecklistRules(strategy, { tradeLoggingOnly: true }).map((r) => ({
     id: r.id,
     label: r.label,
     followed: false,

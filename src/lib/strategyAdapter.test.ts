@@ -118,6 +118,11 @@ describe('strategyAdapter — legacy compatibility & V2 serialization', () => {
     assert.ok(checklist.some((r) => r.label.includes('[OR: Confirmation] Liquidity sweep')));
     assert.ok(checklist.some((r) => r.label.includes('Stop-Loss: Below 15m swing low')));
     assert.ok(checklist.some((r) => r.label === '1H low broken'));
+
+    const tradeLoggingChecklist = toChecklistRules(strategy, { tradeLoggingOnly: true });
+    assert.equal(tradeLoggingChecklist.length, 3);
+    assert.ok(tradeLoggingChecklist.every((r) => r.category === 'market_condition' || r.category === 'entry_condition'));
+    assert.ok(!tradeLoggingChecklist.some((r) => r.category === 'risk_exit' || r.category === 'invalidation'));
   });
 
   it('extracts checklist rules from Advanced Conditional blocks', () => {

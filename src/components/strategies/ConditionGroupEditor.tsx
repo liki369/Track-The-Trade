@@ -6,12 +6,10 @@ import {
   ArrowUp,
   Check,
   CornerDownRight,
-  FolderPlus,
   Plus,
   Trash2,
 } from 'lucide-react';
 import {
-  createEmptyConditionGroup,
   createRuleId,
   moveItemInList,
 } from '@/lib/strategyAdapter';
@@ -132,31 +130,6 @@ export default function ConditionGroupEditor({
     });
   }
 
-  function handleAddSubGroup() {
-    const sub = createEmptyConditionGroup(
-      group.operator === 'AND' ? 'OR' : 'AND',
-      `Sub-group ${group.groups.length + 1}`
-    );
-    onChange({
-      ...group,
-      groups: [...group.groups, sub],
-    });
-  }
-
-  function handleUpdateSubGroup(index: number, nextSub: ConditionGroup) {
-    onChange({
-      ...group,
-      groups: group.groups.map((g, i) => (i === index ? nextSub : g)),
-    });
-  }
-
-  function handleRemoveSubGroup(index: number) {
-    onChange({
-      ...group,
-      groups: group.groups.filter((_, i) => i !== index),
-    });
-  }
-
   function handleAddSubRule(parentId: string) {
     onChange({
       ...group,
@@ -261,33 +234,12 @@ export default function ConditionGroupEditor({
             ))}
           </div>
 
-          {depth > 0 ? (
-            <input
-              type="text"
-              value={group.label ?? ''}
-              onChange={(e) => onChange({ ...group, label: e.target.value })}
-              placeholder="Group name (optional)"
-              className="rounded-lg border border-[#1A4040] bg-[#090D0E] px-2.5 py-1 text-xs text-[#F3F5F4] placeholder:text-[#697776] focus:outline-none focus:border-[#EDCB5C]"
-            />
-          ) : (
-            <span className="text-xs text-[#A3ADAC]">
-              {group.operator === 'AND'
-                ? 'All conditions in this group must be met'
-                : 'At least one condition in this group must be met'}
-            </span>
-          )}
+          <span className="text-xs text-[#A3ADAC]">
+            {group.operator === 'AND'
+              ? 'All conditions in this group must be met'
+              : 'At least one condition in this group must be met'}
+          </span>
         </div>
-
-        {depth < 3 && (
-          <button
-            type="button"
-            onClick={handleAddSubGroup}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#1A4040] bg-[#172222] hover:border-[#EDCB5C]/50 px-2.5 py-1.5 text-xs font-medium text-[#A3ADAC] hover:text-[#F3F5F4] transition cursor-pointer"
-          >
-            <FolderPlus className="h-3.5 w-3.5 text-[#EDCB5C]" />
-            + Nested {group.operator === 'AND' ? 'OR' : 'AND'} Rule Group
-          </button>
-        )}
       </div>
 
       {/* Preset Checkboxes */}
@@ -552,32 +504,6 @@ export default function ConditionGroupEditor({
           })}
         </div>
       )}
-
-      {/* Nested Sub-Groups */}
-      {group.groups.map((sub, idx) => (
-        <div key={sub.id} className="space-y-1.5">
-          <div className="flex items-center justify-between px-1">
-            <span className="text-[11px] font-mono font-semibold text-[#EDCB5C]">
-              {group.operator} GROUP ({sub.operator})
-            </span>
-            <button
-              type="button"
-              onClick={() => handleRemoveSubGroup(idx)}
-              className="text-xs text-rose-400 hover:text-rose-300 cursor-pointer"
-            >
-              Remove Group
-            </button>
-          </div>
-          <ConditionGroupEditor
-            group={sub}
-            onChange={(nextSub) => handleUpdateSubGroup(idx, nextSub)}
-            category={category}
-            placeholder={placeholder}
-            showIndicatorFields={showIndicatorFields}
-            depth={depth + 1}
-          />
-        </div>
-      ))}
 
       {/* Add Custom Condition Input */}
       <div className="flex flex-col sm:flex-row gap-2 pt-1">
