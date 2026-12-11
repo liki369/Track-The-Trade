@@ -274,21 +274,31 @@ function BlockCard({
               placeholder="Optional parameter / threshold (e.g. 15m, 1.5R, 1%)"
               className="w-full sm:w-80 rounded-lg border border-[#1A4040]/70 bg-[#090D0E] px-2.5 py-1.5 text-xs font-mono text-[#A3ADAC] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
             />
-            {depth < 3 && (
+            {depth < 4 && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <CornerDownRight className="h-3.5 w-3.5 text-[#697776]" />
-                {(['and', 'or', 'then', 'else', 'wait', 'invalidate'] as const).map(
-                  (childKind) => (
-                    <button
-                      key={childKind}
-                      type="button"
-                      onClick={() => onAddChild(block.id, childKind)}
-                      className="rounded-md border border-[#1A4040] bg-[#111A1A] hover:border-[#EDCB5C]/50 px-2 py-1 text-[10px] font-mono uppercase text-[#A3ADAC] hover:text-[#F3F5F4] cursor-pointer"
-                    >
-                      + {childKind}
-                    </button>
-                  )
-                )}
+                {(
+                  [
+                    'if',
+                    'and',
+                    'or',
+                    'wait',
+                    'then',
+                    'else',
+                    'invalidate',
+                    'risk',
+                    'exit',
+                  ] as const
+                ).map((childKind) => (
+                  <button
+                    key={childKind}
+                    type="button"
+                    onClick={() => onAddChild(block.id, childKind)}
+                    className="rounded-md border border-[#1A4040] bg-[#111A1A] hover:border-[#EDCB5C]/50 px-2 py-1 text-[10px] font-mono uppercase text-[#A3ADAC] hover:text-[#F3F5F4] cursor-pointer"
+                  >
+                    + {childKind}
+                  </button>
+                ))}
               </div>
             )}
           </div>

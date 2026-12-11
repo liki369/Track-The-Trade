@@ -203,14 +203,14 @@ export default function ConditionGroupEditor({
           )}
         </div>
 
-        {depth < 2 && (
+        {depth < 3 && (
           <button
             type="button"
             onClick={handleAddSubGroup}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#1A4040] bg-[#172222] hover:border-[#EDCB5C]/50 px-2.5 py-1.5 text-xs font-medium text-[#A3ADAC] hover:text-[#F3F5F4] transition cursor-pointer"
           >
             <FolderPlus className="h-3.5 w-3.5 text-[#EDCB5C]" />
-            Add {group.operator === 'AND' ? 'OR' : 'AND'} Group
+            + Nested {group.operator === 'AND' ? 'OR' : 'AND'} Rule Group
           </button>
         )}
       </div>

@@ -76,7 +76,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
       title={
         theme === 'dark' ? 'Switch to Light (White)' : 'Switch to Dark (Black)'
       }
-      className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-amber-400 hover:border-amber-500/50 transition cursor-pointer ${className}`}
+      className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#1A4040] bg-[#111A1A] text-[#EDCB5C] hover:border-[#EDCB5C]/60 transition cursor-pointer ${className}`}
     >
       {theme === 'dark' ? (
         <Sun className="h-4 w-4 text-[#F2CE5B]" />

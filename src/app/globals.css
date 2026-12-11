@@ -144,6 +144,63 @@ html.light .text-amber-300 {
   color: #b45309 !important;
 }
 
+/* Light theme overrides for redesigned #090D0E / #111A1A / #1A4040 / #EDCB5C palette */
+html.light [class*="bg-[#090D0E"] {
+  background-color: #F8FAFA !important;
+}
+
+html.light [class*="bg-[#0E1415"] {
+  background-color: #F1F5F5 !important;
+}
+
+html.light [class*="bg-[#111A1A"] {
+  background-color: #FFFFFF !important;
+}
+
+html.light [class*="bg-[#172222"] {
+  background-color: #EDF3F3 !important;
+}
+
+html.light [class*="border-[#1A4040"] {
+  border-color: #D2E0DF !important;
+}
+
+html.light [class*="text-[#F3F5F4"] {
+  color: #0E1415 !important;
+}
+
+html.light [class*="text-[#A3ADAC"] {
+  color: #3A4D4C !important;
+}
+
+html.light [class*="text-[#697776"] {
+  color: #547371 !important;
+}
+
+html.light [class*="text-[#EDCB5C"] {
+  color: #B86214 !important;
+}
+
+html.light [class*="bg-[#EDCB5C"] {
+  background-color: #D98218 !important;
+  color: #FFFFFF !important;
+}
+
+html.light [class*="bg-[#EDCB5C]"][class*="text-[#090D0E"] {
+  color: #FFFFFF !important;
+}
+
+html.light .bg-\[\#EDCB5C\]\/10,
+html.light .bg-\[\#EDCB5C\]\/15 {
+  background-color: rgba(217, 130, 24, 0.14) !important;
+  color: #9A4E0B !important;
+}
+
+html.light select option {
+  background-color: #FFFFFF !important;
+  color: #0E1415 !important;
+}
+
 /* Primary Brand Gold CTA override for main action buttons */
 .bg-emerald-500 {
   background-color: var(--brand-gold) !important;
