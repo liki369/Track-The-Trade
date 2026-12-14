@@ -386,6 +386,58 @@ export function buildLast100DaysData(
   return points;
 }
 
+/**
+ * Builds up to `maxDays` consecutive traded-day points, skipping any calendar days
+ * (such as weekends or non-trading days) that have zero trades.
+ */
+export function buildTradedDaysData(
+  trades: Trade[],
+  maxDays = 100
+): DailyPnlPoint[] {
+  const byDay = new Map<string, { netPnl: number; tradeCount: number }>();
+
+  for (const trade of trades) {
+    const parsed = new Date(trade.traded_at);
+    if (Number.isNaN(parsed.getTime())) continue;
+    const key = toUtcDateKey(parsed);
+    const existing = byDay.get(key) ?? { netPnl: 0, tradeCount: 0 };
+    existing.netPnl += Number(trade.pnl_amount) || 0;
+    existing.tradeCount += 1;
+    byDay.set(key, existing);
+  }
+
+  const sortedKeys = Array.from(byDay.keys())
+    .sort((a, b) => a.localeCompare(b))
+    .slice(-maxDays);
+
+  const points: DailyPnlPoint[] = [];
+  let running = 0;
+
+  for (const key of sortedKeys) {
+    const bucket = byDay.get(key)!;
+    const netPnl = Number(bucket.netPnl.toFixed(2));
+    const tradeCount = bucket.tradeCount;
+    running = Number((running + netPnl).toFixed(2));
+
+    let status: DailyPnlPoint['status'] = 'breakeven';
+    if (netPnl > 0) status = 'profit';
+    else if (netPnl < 0) status = 'loss';
+
+    const dayDate = new Date(`${key}T00:00:00.000Z`);
+
+    points.push({
+      key,
+      label: formatShortDateLabel(dayDate),
+      netPnl,
+      cumulativePnl: running,
+      tradeCount,
+      status,
+    });
+  }
+
+  return points;
+}
+
 export function buildPnlChartBuckets(
   trades: Trade[],
   timeframe: ChartTimeframe,

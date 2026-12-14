@@ -11,7 +11,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import {
-  buildLast100DaysData,
+  buildTradedDaysData,
   computeAdvancedAnalytics,
   computeTradeKpis,
   filterTrades,
@@ -43,7 +43,7 @@ export default function AnalyticsView() {
     [scopedTrades]
   );
   const last100Days = useMemo(
-    () => buildLast100DaysData(scopedTrades),
+    () => buildTradedDaysData(scopedTrades, 100),
     [scopedTrades]
   );
 

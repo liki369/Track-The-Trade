@@ -6,6 +6,7 @@ import {
   applyRuleAuditChange,
   buildLast100DaysData,
   buildPnlChartBuckets,
+  buildTradedDaysData,
   buildTradeExportRows,
   computeAdherenceScore,
   computeTradeKpis,
@@ -318,6 +319,21 @@ describe('buildPnlChartBuckets & buildLast100DaysData', () => {
     const emptyDay = days[0];
     assert.equal(emptyDay.tradeCount, 0);
     assert.equal(emptyDay.status, 'none');
+  });
+
+  it('skips non-traded days in buildTradedDaysData and preserves cumulative P&L', () => {
+    const tradedDays = buildTradedDaysData(trades, 100);
+    // 2026-11-05 (-120), 2026-11-26 (+400), 2026-11-28 (+140) -> 3 traded days only
+    assert.equal(tradedDays.length, 3);
+    assert.deepEqual(
+      tradedDays.map((d) => d.key),
+      ['2026-11-05', '2026-11-26', '2026-11-28']
+    );
+    assert.deepEqual(
+      tradedDays.map((d) => d.cumulativePnl),
+      [-120, 280, 420]
+    );
+    assert.ok(tradedDays.every((d) => d.status !== 'none'));
   });
 
   it('filters by trade direction when provided', () => {

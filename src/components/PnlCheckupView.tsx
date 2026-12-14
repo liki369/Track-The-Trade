@@ -22,7 +22,7 @@ import { deleteTrade } from '@/lib/db/journal';
 import { exportTradesToExcel } from '@/lib/exportTrades';
 import { getNodeMeta } from '@/lib/strategyNodes';
 import {
-  buildLast100DaysData,
+  buildTradedDaysData,
   computeTradeKpis,
   filterTrades,
   formatSignedCurrency,
@@ -71,7 +71,7 @@ export default function PnlCheckupView({
   );
 
   const last100Days = useMemo(
-    () => buildLast100DaysData(filteredTrades),
+    () => buildTradedDaysData(filteredTrades, 100),
     [filteredTrades]
   );
 
@@ -322,7 +322,7 @@ export default function PnlCheckupView({
                 Last 100 Days P&amp;L Curve
               </h2>
               <p className="text-xs text-slate-400">
-                Daily net P&amp;L bars and cumulative curve across the past 100 days
+                Daily net P&amp;L bars and cumulative curve across traded days (no-trade days skipped)
               </p>
             </div>
           </div>
@@ -330,7 +330,7 @@ export default function PnlCheckupView({
           <PnlChart
             points={last100Days}
             currency={currency}
-            emptyMessage="No trades recorded in the last 100 days."
+            emptyMessage="No traded days match the current filters."
           />
         </div>
 
@@ -341,7 +341,7 @@ export default function PnlCheckupView({
                 100-Day Profit &amp; Loss Grid
               </h2>
               <p className="text-xs text-slate-400">
-                Each box represents 1 calendar day
+                Each box represents 1 traded day (no-trade days skipped)
               </p>
             </div>
             <div className="flex items-center gap-3 text-xs font-mono">
@@ -354,36 +354,37 @@ export default function PnlCheckupView({
             </div>
           </div>
 
-          <div
-            className="grid grid-cols-10 gap-1.5"
-            role="grid"
-            aria-label="Last 100 days profit and loss box grid"
-          >
-            {last100Days.map((day) => {
-              const boxClass =
-                day.status === 'profit'
-                  ? 'bg-emerald-500 border-emerald-400/60 hover:bg-emerald-400'
-                  : day.status === 'loss'
-                  ? 'bg-rose-500 border-rose-400/60 hover:bg-rose-400'
-                  : day.status === 'breakeven'
-                  ? 'bg-slate-600 border-slate-500/60'
-                  : 'bg-slate-800/70 border-slate-700/50';
+          {last100Days.length === 0 ? (
+            <div className="flex items-center justify-center rounded-xl border border-dashed border-slate-800 py-12 text-xs text-slate-500">
+              No traded days to display yet.
+            </div>
+          ) : (
+            <div
+              className="grid grid-cols-10 gap-1.5"
+              role="grid"
+              aria-label="Traded days profit and loss box grid"
+            >
+              {last100Days.map((day) => {
+                const boxClass =
+                  day.status === 'profit'
+                    ? 'bg-emerald-500 border-emerald-400/60 hover:bg-emerald-400'
+                    : day.status === 'loss'
+                    ? 'bg-rose-500 border-rose-400/60 hover:bg-rose-400'
+                    : 'bg-slate-600 border-slate-500/60';
 
-              const tooltip =
-                day.tradeCount > 0
-                  ? `${day.key}: ${formatSignedCurrency(day.netPnl, currency)} (${day.tradeCount} ${day.tradeCount === 1 ? 'trade' : 'trades'})`
-                  : `${day.key}: No trades`;
+                const tooltip = `${day.key}: ${formatSignedCurrency(day.netPnl, currency)} (${day.tradeCount} ${day.tradeCount === 1 ? 'trade' : 'trades'})`;
 
-              return (
-                <div
-                  key={day.key}
-                  title={tooltip}
-                  aria-label={tooltip}
-                  className={`aspect-square rounded-[4px] border transition ${boxClass}`}
-                />
-              );
-            })}
-          </div>
+                return (
+                  <div
+                    key={day.key}
+                    title={tooltip}
+                    aria-label={tooltip}
+                    className={`aspect-square rounded-[4px] border transition ${boxClass}`}
+                  />
+                );
+              })}
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800 text-[11px] text-slate-400">
             <div className="flex items-center gap-3">
@@ -396,11 +397,13 @@ export default function PnlCheckupView({
                 Loss Day
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-3 w-3 rounded-[3px] bg-slate-800 border border-slate-700" />
-                No Trades
+                <span className="h-3 w-3 rounded-[3px] bg-slate-600 border border-slate-500" />
+                Breakeven
               </span>
             </div>
-            <span className="font-mono text-slate-500">100 days</span>
+            <span className="font-mono text-slate-500">
+              {last100Days.length} traded {last100Days.length === 1 ? 'day' : 'days'}
+            </span>
           </div>
         </div>
       </div>
