@@ -15,6 +15,7 @@ import {
   getNodeMeta,
 } from '@/lib/strategyNodes';
 import type { StrategyNodeKind, StrategyRule } from '@/types/journal';
+import { StatusBadge } from '@/components/ui';
 
 export interface FlowNode extends StrategyRule {
   kind: StrategyNodeKind;
@@ -158,35 +159,32 @@ export default function StrategyFlowCanvas({
   const nodeMap = new Map(nodes.map((n) => [n.id, n]));
 
   return (
-    <div className="rounded-t-2xl border border-slate-800 bg-slate-900 overflow-hidden">
+    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
       {/* Top 2D Plane Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-slate-900/95 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
-            <GitBranch className="h-4 w-4" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--status-profit)]/30 bg-[var(--status-profit-bg)] text-[var(--status-profit)]">
+            <GitBranch className="h-4 w-4" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <h2 className="truncate text-sm font-bold text-slate-100">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="truncate text-sm font-bold text-[var(--text-primary)]">
                 {strategyName || 'Untitled Strategy'}
               </h2>
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                  isActive
-                    ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-                    : 'border-slate-700 bg-slate-800 text-slate-400'
-                }`}
+              <StatusBadge
+                tone={isActive ? 'active' : 'neutral'}
+                className="text-[10px] uppercase"
               >
                 {isActive ? 'Active' : 'Paused'}
-              </span>
+              </StatusBadge>
               {isDirty && (
-                <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-mono text-amber-300">
+                <StatusBadge tone="warn" className="text-[10px] font-mono">
                   unsaved
-                </span>
+                </StatusBadge>
               )}
             </div>
-            <p className="text-[11px] text-slate-400">
-              Drag boxes on the 2D plane, connect IF / THEN / ELSE / AND-OR / WAIT / INVALIDATE / RISK nodes, and use the terminal below.
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              Drag boxes on the 2D plane and connect IF / THEN / ELSE / AND-OR / WAIT / INVALIDATE / RISK nodes.
             </p>
           </div>
         </div>
@@ -200,10 +198,10 @@ export default function StrategyFlowCanvas({
                 key={kind}
                 type="button"
                 onClick={() => onAddNode(kind)}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition hover:brightness-125 cursor-pointer ${meta.badge}`}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition hover:brightness-110 cursor-pointer ${meta.badge}`}
               >
-                <Plus className="h-3 w-3" />
-                <Icon className="h-3 w-3" />
+                <Plus className="h-3 w-3" aria-hidden="true" />
+                <Icon className="h-3 w-3" aria-hidden="true" />
                 <span>{meta.label}</span>
               </button>
             );
@@ -213,7 +211,7 @@ export default function StrategyFlowCanvas({
 
       {/* Linking Banner */}
       {linkingFrom && (
-        <div className="flex items-center justify-between gap-3 border-b border-cyan-500/30 bg-cyan-500/10 px-4 py-2 text-xs text-cyan-200">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--status-info)]/35 bg-[var(--status-info-bg)] px-4 py-2 text-xs text-[var(--status-info)]">
           <span>
             Linking{' '}
             <strong className="uppercase">
@@ -228,7 +226,7 @@ export default function StrategyFlowCanvas({
           <button
             type="button"
             onClick={() => setLinkingFrom(null)}
-            className="rounded-md border border-cyan-400/40 px-2.5 py-1 text-[11px] font-semibold hover:bg-cyan-500/20 cursor-pointer"
+            className="rounded-md border border-[var(--status-info)]/40 px-2.5 py-1 text-[11px] font-semibold hover:bg-[var(--status-info-bg)] cursor-pointer"
           >
             Cancel Link
           </button>
@@ -238,13 +236,13 @@ export default function StrategyFlowCanvas({
       {/* 2D Graph Background Plane */}
       <div
         ref={canvasRef}
-        className="relative h-[62vh] min-h-[540px] w-full overflow-auto resize-y bg-slate-950 select-none"
+        className="relative h-[62vh] min-h-[540px] w-full overflow-auto resize-y bg-[var(--bg-canvas)] select-none"
         style={{
           backgroundImage: `
-            linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-            linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-            linear-gradient(to right, rgba(148, 163, 184, 0.03) 1px, transparent 1px),
-            linear-gradient(to bottom, rgba(148, 163, 184, 0.03) 1px, transparent 1px)
+            linear-gradient(to right, rgba(148, 163, 184, 0.10) 1px, transparent 1px),
+            linear-gradient(to bottom, rgba(148, 163, 184, 0.10) 1px, transparent 1px),
+            linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+            linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px)
           `,
           backgroundSize: '100px 100px, 100px 100px, 20px 20px, 20px 20px',
         }}
@@ -313,7 +311,7 @@ export default function StrategyFlowCanvas({
                       width={pillWidth}
                       height="18"
                       rx="5"
-                      fill="#020617"
+                      fill="var(--bg-surface)"
                       stroke={branchMeta.stroke}
                       strokeWidth="1"
                     />
@@ -337,13 +335,12 @@ export default function StrategyFlowCanvas({
           {/* Empty Canvas Hint */}
           {nodes.length === 0 && (
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/80 px-6 py-4 text-center">
-                <p className="text-sm font-medium text-slate-300">
+              <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-surface)]/90 px-6 py-4 text-center">
+                <p className="text-sm font-medium text-[var(--text-primary)]">
                   2D Flowchart Plane is empty
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Click <strong>+ IF</strong> above (or type{' '}
-                  <code className="text-emerald-400">add if ...</code> in the terminal) to start building.
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                  Click <strong>+ IF</strong> in the toolbar above to add your first node.
                 </p>
               </div>
             </div>
@@ -364,10 +361,12 @@ export default function StrategyFlowCanvas({
                   top: node.y,
                   width: NODE_WIDTH,
                 }}
-                className={`absolute rounded-xl border bg-slate-900/95 shadow-xl backdrop-blur-sm transition-shadow ${
+                className={`absolute rounded-xl border bg-[var(--bg-surface)]/95 shadow-lg backdrop-blur-sm transition-shadow ${
                   style.border
                 } ${style.glow} ${
-                  draggingId === node.id ? 'z-30 ring-2 ring-emerald-400/50' : 'z-10'
+                  draggingId === node.id
+                    ? 'z-30 ring-2 ring-[var(--accent-primary)]/50'
+                    : 'z-10'
                 }`}
               >
                 {/* Drag Header */}
@@ -376,14 +375,17 @@ export default function StrategyFlowCanvas({
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}
                   onPointerCancel={handlePointerUp}
-                  className="flex items-center justify-between gap-2 border-b border-slate-800 px-3 py-2.5 touch-none cursor-grab active:cursor-grabbing"
+                  className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-2.5 touch-none cursor-grab active:cursor-grabbing"
                 >
                   <div className="flex items-center gap-1.5">
-                    <GripHorizontal className="h-3.5 w-3.5 text-slate-500" />
+                    <GripHorizontal
+                      className="h-3.5 w-3.5 text-[var(--text-muted)]"
+                      aria-hidden="true"
+                    />
                     <span
                       className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase ${style.badge}`}
                     >
-                      <Icon className="h-2.5 w-2.5" />
+                      <Icon className="h-2.5 w-2.5" aria-hidden="true" />
                       {style.label}
                     </span>
                   </div>
@@ -395,9 +397,10 @@ export default function StrategyFlowCanvas({
                         title="Unlink from parent"
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={() => handleUnlinkNode(node.id)}
-                        className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-amber-300 cursor-pointer"
+                        aria-label="Unlink node from parent"
+                        className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--status-warn)] cursor-pointer"
                       >
-                        <Unlink className="h-3 w-3" />
+                        <Unlink className="h-3 w-3" aria-hidden="true" />
                       </button>
                     )}
                     <button
@@ -405,9 +408,10 @@ export default function StrategyFlowCanvas({
                       title="Delete node"
                       onPointerDown={(e) => e.stopPropagation()}
                       onClick={() => handleDeleteNode(node.id)}
-                      className="rounded p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-400 cursor-pointer"
+                      aria-label="Delete node"
+                      className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--status-loss-bg)] hover:text-[var(--status-loss)] cursor-pointer"
                     >
-                      <Trash2 className="h-3 w-3" />
+                      <Trash2 className="h-3 w-3" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -419,64 +423,62 @@ export default function StrategyFlowCanvas({
                     value={node.label}
                     onChange={(e) => handleLabelChange(node.id, e.target.value)}
                     placeholder={style.placeholder}
-                    className="w-full resize-y rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs text-slate-100 placeholder:text-slate-600 focus:outline-none focus:border-emerald-500 leading-relaxed"
+                    className="w-full resize-y rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent-primary)] leading-relaxed"
                   />
                 </div>
 
                 {/* Branching / Linking Footer */}
-                <div className="border-t border-slate-800/80 px-2.5 py-1.5 space-y-1.5">
+                <div className="border-t border-[var(--border-subtle)] px-2.5 py-1.5 space-y-1.5">
                   {isTargetable ? (
                     <button
                       type="button"
                       onClick={() => handleCompleteLink(node.id)}
-                      className="w-full rounded-md bg-cyan-500/20 border border-cyan-400/50 py-1 text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/30 cursor-pointer"
+                      className="w-full rounded-md bg-[var(--status-info-bg)] border border-[var(--status-info)]/50 py-1 text-[10px] font-bold text-[var(--status-info)] hover:brightness-110 cursor-pointer"
                     >
                       Connect Here
                     </button>
                   ) : (
-                    <>
-                      <div className="flex flex-wrap items-center gap-1">
-                        {(
-                          [
-                            'then',
-                            'else',
-                            'and_or',
-                            'wait',
-                            'invalidate',
-                            'risk',
-                          ] as StrategyNodeKind[]
-                        ).map((childKind) => {
-                          const childMeta = STRATEGY_NODE_META[childKind];
-                          return (
-                            <button
-                              key={childKind}
-                              type="button"
-                              title={`Add linked ${childMeta.label} node`}
-                              onClick={() =>
-                                onAddNode(childKind, node.id, childKind)
-                              }
-                              className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold transition hover:brightness-125 cursor-pointer ${childMeta.badge}`}
-                            >
-                              +{childMeta.shortLabel}
-                            </button>
-                          );
-                        })}
-                        <button
-                          type="button"
-                          title="Link to an existing node"
-                          onClick={() =>
-                            setLinkingFrom({
-                              sourceId: node.id,
-                              branch: node.kind === 'else' ? 'else' : 'then',
-                            })
-                          }
-                          className="ml-auto inline-flex items-center gap-0.5 rounded border border-slate-700 bg-slate-800/80 px-1.5 py-0.5 text-[9px] text-slate-300 hover:border-cyan-500/50 hover:text-cyan-300 cursor-pointer"
-                        >
-                          <Link2 className="h-2.5 w-2.5" />
-                          Link
-                        </button>
-                      </div>
-                    </>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {(
+                        [
+                          'then',
+                          'else',
+                          'and_or',
+                          'wait',
+                          'invalidate',
+                          'risk',
+                        ] as StrategyNodeKind[]
+                      ).map((childKind) => {
+                        const childMeta = STRATEGY_NODE_META[childKind];
+                        return (
+                          <button
+                            key={childKind}
+                            type="button"
+                            title={`Add linked ${childMeta.label} node`}
+                            onClick={() =>
+                              onAddNode(childKind, node.id, childKind)
+                            }
+                            className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold transition hover:brightness-110 cursor-pointer ${childMeta.badge}`}
+                          >
+                            +{childMeta.shortLabel}
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        title="Link to an existing node"
+                        onClick={() =>
+                          setLinkingFrom({
+                            sourceId: node.id,
+                            branch: node.kind === 'else' ? 'else' : 'then',
+                          })
+                        }
+                        className="ml-auto inline-flex items-center gap-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[9px] text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/50 hover:text-[var(--accent-primary)] cursor-pointer"
+                      >
+                        <Link2 className="h-2.5 w-2.5" aria-hidden="true" />
+                        Link
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>

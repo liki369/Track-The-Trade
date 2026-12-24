@@ -1,11 +1,50 @@
 import type {
+  AdherenceComparison,
+  AdvancedAnalytics,
+  BreakdownPerformanceRow,
+  ChartTimeframe,
   Currency,
+  DailyPnlPoint,
+  DateTimezone,
+  DirectionPerformance,
+  PnlChartPoint,
+  PositionPnlInput,
+  PositionPnlResult,
+  RiskRewardInput,
+  RiskRewardResult,
   RuleAuditItem,
   RuleAuditStatus,
+  SortDirection,
   StrategyRule,
   Trade,
+  TradeFilterOptions,
+  TradeKpis,
   TradeResult,
+  TradeSortField,
+  UnifiedTradeSummary,
+  ViolatedRuleStat,
 } from '../types/database';
+
+export type {
+  AdherenceComparison,
+  AdvancedAnalytics,
+  BreakdownPerformanceRow,
+  ChartTimeframe,
+  DailyPnlPoint,
+  DateTimezone,
+  DirectionPerformance,
+  PnlChartPoint,
+  PositionPnlInput,
+  PositionPnlResult,
+  RiskRewardInput,
+  RiskRewardResult,
+  SortDirection,
+  TradeFilterOptions,
+  TradeKpis,
+  TradeSortField,
+  UnifiedTradeSummary,
+  ViolatedRuleStat,
+};
 
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2MB
 
@@ -18,32 +57,70 @@ const ALLOWED_AVATAR_MIME_TO_EXT: Record<string, string> = {
 
 const ALLOWED_AVATAR_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp']);
 
+function round2(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const rounded = Math.round(value * 100) / 100;
+  return rounded === 0 ? 0 : rounded;
+}
+
+function round1(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const rounded = Math.round(value * 10) / 10;
+  return rounded === 0 ? 0 : rounded;
+}
+
+function toFiniteNumber(value: unknown): number {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : 0;
+}
+
+function isRuleAuditObject(item: unknown): item is RuleAuditItem {
+  return Boolean(item) && typeof item === 'object' && !Array.isArray(item);
+}
+
+/**
+ * Computes rule adherence percentage over applicable rules.
+ *
+ * Formula:
+ *   applicable = rules where status !== 'na' && required !== false
+ *   adherenceScore = applicable.length === 0 ? 100 : round2((followedCount / applicable.length) * 100)
+ */
 export function computeAdherenceScore(ruleAudit: RuleAuditItem[]): number {
-  if (!ruleAudit || ruleAudit.length === 0) {
+  if (!Array.isArray(ruleAudit) || ruleAudit.length === 0) {
     return 100;
   }
-  const applicable = ruleAudit.filter(
+  const safeItems = ruleAudit.filter(isRuleAuditObject);
+  if (safeItems.length === 0) {
+    return 100;
+  }
+  const applicable = safeItems.filter(
     (item) => item.status !== 'na' && item.required !== false
   );
   if (applicable.length === 0) {
     return 100;
   }
-  const followedCount = applicable.filter((item) => item.followed).length;
-  return Math.round((followedCount / applicable.length) * 10000) / 100;
+  const followedCount = applicable.filter((item) => item.followed === true).length;
+  return round2((followedCount / applicable.length) * 100);
 }
 
 /**
  * Updates a rule's audit status and propagates sub-rule completion to its linked parent rule:
- * - Checking one optional sub-rule (required === false) or any sub-rule in an OR parent
- *   automatically marks the linked parent main rule as followed.
- * - Checking all required sub-rules in an AND parent also marks the parent as followed.
+ * - In `OR` mode, parent is followed when any sibling sub-rule is followed.
+ * - In `AND` mode (default), when required siblings exist, parent is followed only when all
+ *   required siblings are followed; when only optional siblings exist, parent is followed
+ *   when at least one optional sibling is followed.
  */
 export function applyRuleAuditChange(
   ruleAudit: RuleAuditItem[],
   ruleId: string,
   nextStatus: RuleAuditStatus
 ): RuleAuditItem[] {
-  const next = ruleAudit.map((item) =>
+  if (!Array.isArray(ruleAudit)) {
+    return [];
+  }
+
+  const safeAudit = ruleAudit.filter(isRuleAuditObject);
+  const next = safeAudit.map((item) =>
     item.id === ruleId
       ? {
           ...item,
@@ -66,42 +143,29 @@ export function applyRuleAuditChange(
 
   const siblings = next.filter((item) => item.parentId === parentId);
   const anyOptionalFollowed = siblings.some(
-    (s) => s.required === false && s.followed
+    (s) => s.required === false && s.followed === true
   );
   const requiredSiblings = siblings.filter((s) => s.required !== false);
   const allRequiredFollowed =
-    requiredSiblings.length > 0 && requiredSiblings.every((s) => s.followed);
-  const anySiblingFollowed = siblings.some((s) => s.followed);
+    requiredSiblings.length > 0 &&
+    requiredSiblings.every((s) => s.followed === true);
+  const anySiblingFollowed = siblings.some((s) => s.followed === true);
 
-  let nextParentFollowed: boolean | null = null;
-  if (nextStatus === 'followed') {
-    if (
-      target.required === false ||
-      parent.subOperator === 'OR' ||
-      allRequiredFollowed
-    ) {
-      nextParentFollowed = true;
-    }
-  } else {
-    if (parent.subOperator === 'OR') {
-      if (!anySiblingFollowed) {
-        nextParentFollowed = false;
-      }
-    } else {
-      if (target.required !== false && !anyOptionalFollowed) {
-        nextParentFollowed = false;
-      } else if (
-        target.required === false &&
-        !anyOptionalFollowed &&
-        !allRequiredFollowed &&
-        requiredSiblings.length === 0
-      ) {
-        nextParentFollowed = false;
-      }
-    }
-  }
+  const shouldParentFollow =
+    parent.subOperator === 'OR'
+      ? anySiblingFollowed
+      : requiredSiblings.length > 0
+      ? allRequiredFollowed
+      : anyOptionalFollowed;
 
-  if (nextParentFollowed === null) {
+  const expectedStatus: RuleAuditStatus = shouldParentFollow
+    ? 'followed'
+    : 'violated';
+
+  if (
+    parent.followed === shouldParentFollow &&
+    parent.status === expectedStatus
+  ) {
     return next;
   }
 
@@ -109,25 +173,150 @@ export function applyRuleAuditChange(
     item.id === parentId
       ? {
           ...item,
-          status: nextParentFollowed ? 'followed' : 'violated',
-          followed: nextParentFollowed,
+          status: expectedStatus,
+          followed: shouldParentFollow,
         }
       : item
   );
 }
 
-export interface TradeKpis {
-  netPnl: number;
-  totalTrades: number;
-  winCount: number;
-  lossCount: number;
-  breakevenCount: number;
-  winRate: number;
-  avgAdherence: number;
-  disciplinedTradesCount: number;
-  disciplinedWinRate: number | null;
+/**
+ * Computes gross P&L, non-negative fees, net P&L, and inferred TradeResult.
+ *
+ * Formulas:
+ *   Long grossPnl  = (exitPrice - entryPrice) * positionSize
+ *   Short grossPnl = (entryPrice - exitPrice) * positionSize
+ *   fees           = max(0, finite(input.fees))
+ *   netPnl         = round2(grossPnl - fees)
+ *   inferredResult = netPnl > 0 ? 'Win' : netPnl < 0 ? 'Loss' : 'Breakeven'
+ *
+ * Non-finite inputs or `positionSize <= 0` safely return zeros and `'Breakeven'`.
+ */
+export function computePositionPnl(input: PositionPnlInput): PositionPnlResult {
+  const { direction, entryPrice, exitPrice, positionSize } = input;
+  if (
+    !Number.isFinite(entryPrice) ||
+    !Number.isFinite(exitPrice) ||
+    !Number.isFinite(positionSize) ||
+    positionSize <= 0
+  ) {
+    return {
+      grossPnl: 0,
+      fees: 0,
+      netPnl: 0,
+      inferredResult: 'Breakeven',
+    };
+  }
+
+  const rawGross =
+    direction === 'Short'
+      ? (entryPrice - exitPrice) * positionSize
+      : (exitPrice - entryPrice) * positionSize;
+
+  const rawFees =
+    typeof input.fees === 'number' && Number.isFinite(input.fees) && input.fees > 0
+      ? input.fees
+      : 0;
+
+  const grossPnl = round2(rawGross);
+  const fees = round2(rawFees);
+  const netPnl = round2(rawGross - rawFees);
+  const inferredResult: TradeResult =
+    netPnl > 0 ? 'Win' : netPnl < 0 ? 'Loss' : 'Breakeven';
+
+  return {
+    grossPnl,
+    fees,
+    netPnl,
+    inferredResult,
+  };
 }
 
+/**
+ * Computes planned and realized Risk-to-Reward (R:R) ratios for a trade.
+ *
+ * Formulas:
+ *   risk (Long)  = entryPrice - stopLoss
+ *   risk (Short) = stopLoss - entryPrice
+ *   If stopLoss is missing, non-finite, or directional risk <= 0 -> returns `{ plannedRR: null, realizedRR: null }`.
+ *   plannedRR    = |takeProfit - entryPrice| / risk (when valid takeProfit in trade direction is provided)
+ *   realizedRR   = Long: (exitPrice - entryPrice) / risk; Short: (entryPrice - exitPrice) / risk
+ */
+export function computeRiskRewardRatio(input: RiskRewardInput): RiskRewardResult {
+  const { direction, entryPrice, exitPrice, stopLoss, takeProfit } = input;
+
+  if (
+    !Number.isFinite(entryPrice) ||
+    stopLoss === null ||
+    stopLoss === undefined ||
+    !Number.isFinite(stopLoss)
+  ) {
+    return { plannedRR: null, realizedRR: null };
+  }
+
+  const risk =
+    direction === 'Short' ? stopLoss - entryPrice : entryPrice - stopLoss;
+
+  if (!Number.isFinite(risk) || risk <= 0) {
+    return { plannedRR: null, realizedRR: null };
+  }
+
+  let plannedRR: number | null = null;
+  if (
+    takeProfit !== null &&
+    takeProfit !== undefined &&
+    Number.isFinite(takeProfit)
+  ) {
+    const plannedReward =
+      direction === 'Short' ? entryPrice - takeProfit : takeProfit - entryPrice;
+    if (plannedReward >= 0) {
+      plannedRR = round2(plannedReward / risk);
+    }
+  }
+
+  let realizedRR: number | null = null;
+  if (Number.isFinite(exitPrice)) {
+    const realizedReward =
+      direction === 'Short' ? entryPrice - exitPrice : exitPrice - entryPrice;
+    realizedRR = round2(realizedReward / risk);
+  }
+
+  return { plannedRR, realizedRR };
+}
+
+/**
+ * Checks whether a selected TradeResult contradicts the signed P&L amount.
+ * Returns a human-readable warning message or `null` when consistent.
+ */
+export function checkResultPnlMismatch(
+  result: TradeResult,
+  pnlAmount: number
+): string | null {
+  if (!Number.isFinite(pnlAmount)) {
+    return 'P&L amount must be a valid finite number.';
+  }
+  if (result === 'Win' && pnlAmount <= 0) {
+    return 'Trade result is marked as Win, but P&L is not positive.';
+  }
+  if (result === 'Loss' && pnlAmount >= 0) {
+    return 'Trade result is marked as Loss, but P&L is not negative.';
+  }
+  if (result === 'Breakeven' && pnlAmount !== 0) {
+    return 'Trade result is marked as Breakeven, but P&L is not zero.';
+  }
+  return null;
+}
+
+/**
+ * Computes the core 9 KPIs for a list of trades.
+ *
+ * Formulas:
+ *   netPnl               = sum(finite(trade.pnl_amount))
+ *   winRate              = (winCount / totalTrades) * 100 (1 decimal)
+ *   avgAdherence         = mean(finite(trade.adherence_score)) (1 decimal)
+ *   disciplinedTrades    = trades with adherence_score === 100
+ *   disciplinedWinRate   = (disciplinedWins / disciplinedTradesCount) * 100 (or null when 0)
+ */
 export function computeTradeKpis(trades: Trade[]): TradeKpis {
   const totalTrades = trades.length;
   if (totalTrades === 0) {
@@ -153,12 +342,12 @@ export function computeTradeKpis(trades: Trade[]): TradeKpis {
   let disciplinedWins = 0;
 
   for (const trade of trades) {
-    netPnl += Number(trade.pnl_amount) || 0;
+    netPnl += toFiniteNumber(trade.pnl_amount);
     if (trade.result === 'Win') winCount += 1;
     else if (trade.result === 'Loss') lossCount += 1;
     else if (trade.result === 'Breakeven') breakevenCount += 1;
 
-    const score = Number(trade.adherence_score) || 0;
+    const score = toFiniteNumber(trade.adherence_score);
     adherenceSum += score;
 
     if (score === 100) {
@@ -169,15 +358,15 @@ export function computeTradeKpis(trades: Trade[]): TradeKpis {
     }
   }
 
-  const winRate = Math.round((winCount / totalTrades) * 1000) / 10;
-  const avgAdherence = Math.round((adherenceSum / totalTrades) * 10) / 10;
+  const winRate = round1((winCount / totalTrades) * 100);
+  const avgAdherence = round1(adherenceSum / totalTrades);
   const disciplinedWinRate =
     disciplinedTradesCount > 0
-      ? Math.round((disciplinedWins / disciplinedTradesCount) * 1000) / 10
+      ? round1((disciplinedWins / disciplinedTradesCount) * 100)
       : null;
 
   return {
-    netPnl: Math.round(netPnl * 100) / 100,
+    netPnl: round2(netPnl),
     totalTrades,
     winCount,
     lossCount,
@@ -189,8 +378,145 @@ export function computeTradeKpis(trades: Trade[]): TradeKpis {
   };
 }
 
+/**
+ * Authoritative unified financial summary consumed by Dashboard, Trade Journal,
+ * Analytics, and `computeAdvancedAnalytics`.
+ *
+ * Formulas:
+ *   grossProfit       = sum(pnl for trades where pnl > 0)
+ *   grossLoss         = sum(|pnl| for trades where pnl < 0)
+ *   profitFactor      = grossLoss > 0 ? round2(grossProfit / grossLoss) : null
+ *   isZeroLossProfit  = grossProfit > 0 && grossLoss === 0
+ *   maxDrawdown       = max(peakEquity - equity) over chronologically sorted trades
+ *   avgWin            = profitTradeCount > 0 ? round2(grossProfit / profitTradeCount) : null
+ *   avgLoss           = lossTradeCount > 0 ? round2(grossLoss / lossTradeCount) : null
+ *   avgRiskReward     = avgWin !== null && avgLoss !== null && avgLoss > 0 ? round2(avgWin / avgLoss) : null
+ *   expectancy        = totalTrades > 0 ? round2(netPnl / totalTrades) : null
+ *   directionPerformance = { long, short } breakdown rows
+ */
+export function computeUnifiedTradeSummary(trades: Trade[]): UnifiedTradeSummary {
+  const base = computeTradeKpis(trades);
+
+  let grossProfit = 0;
+  let grossLoss = 0;
+  let profitTradeCount = 0;
+  let lossTradeCount = 0;
+
+  const longAcc = {
+    trades: 0,
+    wins: 0,
+    losses: 0,
+    netPnl: 0,
+    adherenceSum: 0,
+  };
+  const shortAcc = {
+    trades: 0,
+    wins: 0,
+    losses: 0,
+    netPnl: 0,
+    adherenceSum: 0,
+  };
+
+  // Sort chronologically by traded_at (tie-broken by created_at then id) for accurate peak-to-trough max drawdown
+  const chronological = [...trades].sort((a, b) => {
+    const ta = new Date(a.traded_at).getTime();
+    const tb = new Date(b.traded_at).getTime();
+    const diff = (Number.isFinite(ta) ? ta : 0) - (Number.isFinite(tb) ? tb : 0);
+    if (diff !== 0) return diff;
+
+    const ca = a.created_at ? new Date(a.created_at).getTime() : 0;
+    const cb = b.created_at ? new Date(b.created_at).getTime() : 0;
+    const createdDiff =
+      (Number.isFinite(ca) ? ca : 0) - (Number.isFinite(cb) ? cb : 0);
+    if (createdDiff !== 0) return createdDiff;
+
+    return (a.id || '').localeCompare(b.id || '');
+  });
+
+  let equity = 0;
+  let peak = 0;
+  let maxDrawdown = 0;
+
+  for (const trade of chronological) {
+    const pnl = toFiniteNumber(trade.pnl_amount);
+    const score = toFiniteNumber(trade.adherence_score);
+
+    equity += pnl;
+    if (equity > peak) {
+      peak = equity;
+    }
+    const drawdown = peak - equity;
+    if (drawdown > maxDrawdown) {
+      maxDrawdown = drawdown;
+    }
+
+    if (pnl > 0) {
+      grossProfit += pnl;
+      profitTradeCount += 1;
+    } else if (pnl < 0) {
+      grossLoss += Math.abs(pnl);
+      lossTradeCount += 1;
+    }
+
+    const dirAcc = trade.direction === 'Short' ? shortAcc : longAcc;
+    dirAcc.trades += 1;
+    if (trade.result === 'Win') dirAcc.wins += 1;
+    else if (trade.result === 'Loss') dirAcc.losses += 1;
+    dirAcc.netPnl += pnl;
+    dirAcc.adherenceSum += score;
+  }
+
+  const roundedGrossProfit = round2(grossProfit);
+  const roundedGrossLoss = round2(grossLoss);
+  const profitFactor =
+    roundedGrossLoss > 0 ? round2(roundedGrossProfit / roundedGrossLoss) : null;
+  const isZeroLossProfit = roundedGrossProfit > 0 && roundedGrossLoss === 0;
+
+  const avgWin =
+    profitTradeCount > 0 ? round2(grossProfit / profitTradeCount) : null;
+  const avgLoss =
+    lossTradeCount > 0 ? round2(grossLoss / lossTradeCount) : null;
+  const avgRiskReward =
+    avgWin !== null && avgLoss !== null && avgLoss > 0
+      ? round2(avgWin / avgLoss)
+      : null;
+  const expectancy =
+    base.totalTrades > 0 ? round2(base.netPnl / base.totalTrades) : null;
+
+  const toDirectionRow = (
+    key: 'Long' | 'Short',
+    acc: typeof longAcc
+  ): BreakdownPerformanceRow => ({
+    key,
+    label: key,
+    trades: acc.trades,
+    wins: acc.wins,
+    losses: acc.losses,
+    winRate: acc.trades > 0 ? round1((acc.wins / acc.trades) * 100) : 0,
+    netPnl: round2(acc.netPnl),
+    avgAdherence: acc.trades > 0 ? round1(acc.adherenceSum / acc.trades) : 0,
+  });
+
+  return {
+    ...base,
+    grossProfit: roundedGrossProfit,
+    grossLoss: roundedGrossLoss,
+    profitFactor,
+    isZeroLossProfit,
+    maxDrawdown: round2(maxDrawdown),
+    avgWin,
+    avgLoss,
+    avgRiskReward,
+    expectancy,
+    directionPerformance: {
+      long: toDirectionRow('Long', longAcc),
+      short: toDirectionRow('Short', shortAcc),
+    },
+  };
+}
+
 export function formatCurrency(amount: number, currency: Currency): string {
-  const safeAmount = Number.isFinite(amount) ? amount : 0;
+  const safeAmount = !Number.isFinite(amount) || amount === 0 ? 0 : amount;
   const locale = currency === 'INR' ? 'en-IN' : 'en-US';
   return new Intl.NumberFormat(locale, {
     style: 'currency',
@@ -202,7 +528,7 @@ export function formatCurrency(amount: number, currency: Currency): string {
 
 export function formatSignedCurrency(amount: number, currency: Currency): string {
   const safeAmount = Number.isFinite(amount) ? amount : 0;
-  const rounded = Math.round(safeAmount * 100) / 100;
+  const rounded = round2(safeAmount);
   const formatted = formatCurrency(Math.abs(rounded), currency);
   if (rounded > 0) return `+${formatted}`;
   if (rounded < 0) return `-${formatted}`;
@@ -259,26 +585,85 @@ export function validateAvatarFile(file: {
   return { valid: true, ext: resolvedExt };
 }
 
-export interface TradeFilterOptions {
-  result: 'ALL' | TradeResult;
-  strategyId: string; // 'ALL' or strategy UUID
-  discipline: 'ALL' | 'FOLLOWED' | 'BROKEN';
-  direction?: 'ALL' | 'Long' | 'Short';
-  search?: string;
+/**
+ * Formats a `Date` into `YYYY-MM-DD` in either `'utc'` (default) or `'local'` timezone.
+ */
+export function toDateKey(
+  date: Date,
+  timezone: DateTimezone = 'utc'
+): string {
+  if (timezone === 'local') {
+    const yyyy = date.getFullYear();
+    const mm = String(date.getMonth() + 1).padStart(2, '0');
+    const dd = String(date.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+  return date.toISOString().slice(0, 10);
 }
 
+function parseDateKey(key: string, timezone: DateTimezone): Date {
+  if (timezone === 'local') {
+    const [y, m, d] = key.split('-').map(Number);
+    return new Date(y, (m || 1) - 1, d || 1);
+  }
+  return new Date(`${key}T00:00:00.000Z`);
+}
+
+function formatShortDateLabel(
+  date: Date,
+  timezone: DateTimezone = 'utc'
+): string {
+  return date.toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: timezone === 'utc' ? 'UTC' : undefined,
+  });
+}
+
+function shiftCalendarDate(
+  referenceDate: Date,
+  offsetDays: number,
+  timezone: DateTimezone
+): Date {
+  if (timezone === 'local') {
+    return new Date(
+      referenceDate.getFullYear(),
+      referenceDate.getMonth(),
+      referenceDate.getDate() - offsetDays
+    );
+  }
+  const endUtc = Date.UTC(
+    referenceDate.getUTCFullYear(),
+    referenceDate.getUTCMonth(),
+    referenceDate.getUTCDate()
+  );
+  return new Date(endUtc - offsetDays * 86_400_000);
+}
+
+/**
+ * Filters trades by result, direction, strategy, discipline, symbol, search query,
+ * and inclusive date range (`startDate` / `endDate` in `YYYY-MM-DD`).
+ */
 export function filterTrades(
   trades: Trade[],
   filters: TradeFilterOptions
 ): Trade[] {
   const query = (filters.search ?? '').trim().toLowerCase();
+  const symbolFilter = (filters.symbol ?? '').trim().toUpperCase();
+  const startDate = (filters.startDate ?? '').trim();
+  const endDate = (filters.endDate ?? '').trim();
+  const timezone: DateTimezone = filters.timezone ?? 'utc';
 
   return trades.filter((trade) => {
     if (filters.result !== 'ALL' && trade.result !== filters.result) {
       return false;
     }
 
-    if (filters.direction && filters.direction !== 'ALL' && trade.direction !== filters.direction) {
+    if (
+      filters.direction &&
+      filters.direction !== 'ALL' &&
+      trade.direction !== filters.direction
+    ) {
       return false;
     }
 
@@ -288,12 +673,38 @@ export function filterTrades(
       }
     }
 
-    if (filters.discipline === 'FOLLOWED' && Number(trade.adherence_score) !== 100) {
+    if (symbolFilter && symbolFilter !== 'ALL') {
+      if ((trade.symbol || '').trim().toUpperCase() !== symbolFilter) {
+        return false;
+      }
+    }
+
+    if (
+      filters.discipline === 'FOLLOWED' &&
+      toFiniteNumber(trade.adherence_score) !== 100
+    ) {
       return false;
     }
 
-    if (filters.discipline === 'BROKEN' && Number(trade.adherence_score) >= 100) {
+    if (
+      filters.discipline === 'BROKEN' &&
+      toFiniteNumber(trade.adherence_score) >= 100
+    ) {
       return false;
+    }
+
+    if (startDate || endDate) {
+      const parsed = new Date(trade.traded_at);
+      if (Number.isNaN(parsed.getTime())) {
+        return false;
+      }
+      const tradeKey = toDateKey(parsed, timezone);
+      if (startDate && tradeKey < startDate) {
+        return false;
+      }
+      if (endDate && tradeKey > endDate) {
+        return false;
+      }
     }
 
     if (query) {
@@ -307,64 +718,117 @@ export function filterTrades(
   });
 }
 
-export type ChartTimeframe = 'day' | 'week' | 'month';
+const RESULT_RANK: Record<TradeResult, number> = {
+  Loss: 0,
+  Breakeven: 1,
+  Win: 2,
+};
 
-export interface PnlChartPoint {
-  key: string;
-  label: string;
-  netPnl: number;
-  cumulativePnl: number;
-  tradeCount: number;
+/**
+ * Returns a new sorted copy of `trades` without mutating the input array.
+ */
+export function sortTrades(
+  trades: Trade[],
+  field: TradeSortField,
+  direction: SortDirection
+): Trade[] {
+  const factor = direction === 'asc' ? 1 : -1;
+
+  return [...trades].sort((a, b) => {
+    let cmp = 0;
+    switch (field) {
+      case 'traded_at': {
+        const ta = new Date(a.traded_at).getTime();
+        const tb = new Date(b.traded_at).getTime();
+        cmp = (Number.isFinite(ta) ? ta : 0) - (Number.isFinite(tb) ? tb : 0);
+        break;
+      }
+      case 'symbol':
+        cmp = (a.symbol || '').localeCompare(b.symbol || '');
+        break;
+      case 'strategy':
+        cmp = (a.strategy_name_snapshot || '').localeCompare(
+          b.strategy_name_snapshot || ''
+        );
+        break;
+      case 'direction':
+        cmp = (a.direction || '').localeCompare(b.direction || '');
+        break;
+      case 'result':
+        cmp = (RESULT_RANK[a.result] ?? 0) - (RESULT_RANK[b.result] ?? 0);
+        break;
+      case 'pnl_amount':
+        cmp = toFiniteNumber(a.pnl_amount) - toFiniteNumber(b.pnl_amount);
+        break;
+      case 'adherence_score':
+        cmp =
+          toFiniteNumber(a.adherence_score) - toFiniteNumber(b.adherence_score);
+        break;
+    }
+
+    if (cmp !== 0) return cmp * factor;
+
+    // Deterministic tie-breaker: newest trade first
+    const ta = new Date(a.traded_at).getTime();
+    const tb = new Date(b.traded_at).getTime();
+    return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+  });
 }
 
-export interface DailyPnlPoint extends PnlChartPoint {
-  status: 'profit' | 'loss' | 'breakeven' | 'none';
-}
+/**
+ * Filters trades to the exact calendar window used by `buildPnlChartBuckets`:
+ * - `'day'`: single calendar day of `referenceDate`
+ * - `'week'`: trailing 7 calendar days ending on `referenceDate`
+ * - `'month'`: trailing 30 calendar days ending on `referenceDate`
+ */
+export function filterTradesByTimeframe(
+  trades: Trade[],
+  timeframe: ChartTimeframe,
+  referenceDate: Date = new Date(),
+  timezone: DateTimezone = 'utc'
+): Trade[] {
+  const daysOffset = timeframe === 'day' ? 0 : timeframe === 'week' ? 6 : 29;
+  const endKey = toDateKey(referenceDate, timezone);
+  const startKey = toDateKey(
+    shiftCalendarDate(referenceDate, daysOffset, timezone),
+    timezone
+  );
 
-function toUtcDateKey(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-function formatShortDateLabel(date: Date): string {
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
+  return trades.filter((trade) => {
+    const parsed = new Date(trade.traded_at);
+    if (Number.isNaN(parsed.getTime())) return false;
+    const key = toDateKey(parsed, timezone);
+    return key >= startKey && key <= endKey;
   });
 }
 
 export function buildLast100DaysData(
   trades: Trade[],
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  timezone: DateTimezone = 'utc'
 ): DailyPnlPoint[] {
   const byDay = new Map<string, { netPnl: number; tradeCount: number }>();
 
   for (const trade of trades) {
     const parsed = new Date(trade.traded_at);
     if (Number.isNaN(parsed.getTime())) continue;
-    const key = toUtcDateKey(parsed);
+    const key = toDateKey(parsed, timezone);
     const existing = byDay.get(key) ?? { netPnl: 0, tradeCount: 0 };
-    existing.netPnl += Number(trade.pnl_amount) || 0;
+    existing.netPnl += toFiniteNumber(trade.pnl_amount);
     existing.tradeCount += 1;
     byDay.set(key, existing);
   }
-
-  const endUtc = Date.UTC(
-    referenceDate.getUTCFullYear(),
-    referenceDate.getUTCMonth(),
-    referenceDate.getUTCDate()
-  );
 
   const points: DailyPnlPoint[] = [];
   let running = 0;
 
   for (let offset = 99; offset >= 0; offset -= 1) {
-    const dayDate = new Date(endUtc - offset * 86_400_000);
-    const key = toUtcDateKey(dayDate);
+    const dayDate = shiftCalendarDate(referenceDate, offset, timezone);
+    const key = toDateKey(dayDate, timezone);
     const bucket = byDay.get(key);
-    const netPnl = bucket ? Number(bucket.netPnl.toFixed(2)) : 0;
+    const netPnl = bucket ? round2(bucket.netPnl) : 0;
     const tradeCount = bucket ? bucket.tradeCount : 0;
-    running = Number((running + netPnl).toFixed(2));
+    running = round2(running + netPnl);
 
     let status: DailyPnlPoint['status'] = 'none';
     if (tradeCount > 0) {
@@ -375,7 +839,7 @@ export function buildLast100DaysData(
 
     points.push({
       key,
-      label: formatShortDateLabel(dayDate),
+      label: formatShortDateLabel(dayDate, timezone),
       netPnl,
       cumulativePnl: running,
       tradeCount,
@@ -392,16 +856,17 @@ export function buildLast100DaysData(
  */
 export function buildTradedDaysData(
   trades: Trade[],
-  maxDays = 100
+  maxDays = 100,
+  timezone: DateTimezone = 'utc'
 ): DailyPnlPoint[] {
   const byDay = new Map<string, { netPnl: number; tradeCount: number }>();
 
   for (const trade of trades) {
     const parsed = new Date(trade.traded_at);
     if (Number.isNaN(parsed.getTime())) continue;
-    const key = toUtcDateKey(parsed);
+    const key = toDateKey(parsed, timezone);
     const existing = byDay.get(key) ?? { netPnl: 0, tradeCount: 0 };
-    existing.netPnl += Number(trade.pnl_amount) || 0;
+    existing.netPnl += toFiniteNumber(trade.pnl_amount);
     existing.tradeCount += 1;
     byDay.set(key, existing);
   }
@@ -415,19 +880,19 @@ export function buildTradedDaysData(
 
   for (const key of sortedKeys) {
     const bucket = byDay.get(key)!;
-    const netPnl = Number(bucket.netPnl.toFixed(2));
+    const netPnl = round2(bucket.netPnl);
     const tradeCount = bucket.tradeCount;
-    running = Number((running + netPnl).toFixed(2));
+    running = round2(running + netPnl);
 
     let status: DailyPnlPoint['status'] = 'breakeven';
     if (netPnl > 0) status = 'profit';
     else if (netPnl < 0) status = 'loss';
 
-    const dayDate = new Date(`${key}T00:00:00.000Z`);
+    const dayDate = parseDateKey(key, timezone);
 
     points.push({
       key,
-      label: formatShortDateLabel(dayDate),
+      label: formatShortDateLabel(dayDate, timezone),
       netPnl,
       cumulativePnl: running,
       tradeCount,
@@ -441,10 +906,11 @@ export function buildTradedDaysData(
 export function buildPnlChartBuckets(
   trades: Trade[],
   timeframe: ChartTimeframe,
-  referenceDate: Date = new Date()
+  referenceDate: Date = new Date(),
+  timezone: DateTimezone = 'utc'
 ): PnlChartPoint[] {
   if (timeframe === 'day') {
-    const targetDayKey = toUtcDateKey(referenceDate);
+    const targetDayKey = toDateKey(referenceDate, timezone);
     const hourly = Array.from({ length: 24 }, (_, hour) => ({
       netPnl: 0,
       tradeCount: 0,
@@ -454,16 +920,16 @@ export function buildPnlChartBuckets(
     for (const trade of trades) {
       const parsed = new Date(trade.traded_at);
       if (Number.isNaN(parsed.getTime())) continue;
-      if (toUtcDateKey(parsed) !== targetDayKey) continue;
-      const hr = parsed.getUTCHours();
-      hourly[hr].netPnl += Number(trade.pnl_amount) || 0;
+      if (toDateKey(parsed, timezone) !== targetDayKey) continue;
+      const hr = timezone === 'local' ? parsed.getHours() : parsed.getUTCHours();
+      hourly[hr].netPnl += toFiniteNumber(trade.pnl_amount);
       hourly[hr].tradeCount += 1;
     }
 
     let running = 0;
     return hourly.map((slot) => {
-      const netPnl = Number(slot.netPnl.toFixed(2));
-      running = Number((running + netPnl).toFixed(2));
+      const netPnl = round2(slot.netPnl);
+      running = round2(running + netPnl);
       const hourStr = String(slot.hour).padStart(2, '0');
       return {
         key: `${targetDayKey}T${hourStr}`,
@@ -481,33 +947,27 @@ export function buildPnlChartBuckets(
   for (const trade of trades) {
     const parsed = new Date(trade.traded_at);
     if (Number.isNaN(parsed.getTime())) continue;
-    const key = toUtcDateKey(parsed);
+    const key = toDateKey(parsed, timezone);
     const existing = byDay.get(key) ?? { netPnl: 0, tradeCount: 0 };
-    existing.netPnl += Number(trade.pnl_amount) || 0;
+    existing.netPnl += toFiniteNumber(trade.pnl_amount);
     existing.tradeCount += 1;
     byDay.set(key, existing);
   }
-
-  const endUtc = Date.UTC(
-    referenceDate.getUTCFullYear(),
-    referenceDate.getUTCMonth(),
-    referenceDate.getUTCDate()
-  );
 
   const points: PnlChartPoint[] = [];
   let running = 0;
 
   for (let offset = daysCount - 1; offset >= 0; offset -= 1) {
-    const dayDate = new Date(endUtc - offset * 86_400_000);
-    const key = toUtcDateKey(dayDate);
+    const dayDate = shiftCalendarDate(referenceDate, offset, timezone);
+    const key = toDateKey(dayDate, timezone);
     const bucket = byDay.get(key);
-    const netPnl = bucket ? Number(bucket.netPnl.toFixed(2)) : 0;
+    const netPnl = bucket ? round2(bucket.netPnl) : 0;
     const tradeCount = bucket ? bucket.tradeCount : 0;
-    running = Number((running + netPnl).toFixed(2));
+    running = round2(running + netPnl);
 
     points.push({
       key,
-      label: formatShortDateLabel(dayDate),
+      label: formatShortDateLabel(dayDate, timezone),
       netPnl,
       cumulativePnl: running,
       tradeCount,
@@ -515,6 +975,103 @@ export function buildPnlChartBuckets(
   }
 
   return points;
+}
+
+/**
+ * Counts profit, loss, and breakeven traded days across `DailyPnlPoint[]`.
+ */
+export function summarizeDailyPoints(points: DailyPnlPoint[]): {
+  profitDays: number;
+  lossDays: number;
+  breakevenDays: number;
+} {
+  let profitDays = 0;
+  let lossDays = 0;
+  let breakevenDays = 0;
+
+  for (const point of points) {
+    if (point.status === 'profit') profitDays += 1;
+    else if (point.status === 'loss') lossDays += 1;
+    else if (point.status === 'breakeven') breakevenDays += 1;
+  }
+
+  return { profitDays, lossDays, breakevenDays };
+}
+
+function getMondayStartKey(date: Date, timezone: DateTimezone): string {
+  const dayOfWeek =
+    timezone === 'local' ? date.getDay() : date.getUTCDay();
+  // Shift Sunday (0) -> 6, Monday (1) -> 0, ..., Saturday (6) -> 5
+  const diffToMonday = (dayOfWeek + 6) % 7;
+  const mondayDate = shiftCalendarDate(date, diffToMonday, timezone);
+  return toDateKey(mondayDate, timezone);
+}
+
+/**
+ * Builds chronological daily, weekly (Monday-start), or monthly P&L chart buckets
+ * across all provided trades.
+ */
+export function buildWeeklyAndMonthlyBuckets(
+  trades: Trade[],
+  mode: 'daily' | 'weekly' | 'monthly',
+  timezone: DateTimezone = 'utc'
+): PnlChartPoint[] {
+  if (mode === 'daily') {
+    return buildTradedDaysData(trades, 100, timezone);
+  }
+
+  const buckets = new Map<string, { netPnl: number; tradeCount: number }>();
+
+  for (const trade of trades) {
+    const parsed = new Date(trade.traded_at);
+    if (Number.isNaN(parsed.getTime())) continue;
+
+    const key =
+      mode === 'weekly'
+        ? getMondayStartKey(parsed, timezone)
+        : toDateKey(parsed, timezone).slice(0, 7);
+
+    const existing = buckets.get(key) ?? { netPnl: 0, tradeCount: 0 };
+    existing.netPnl += toFiniteNumber(trade.pnl_amount);
+    existing.tradeCount += 1;
+    buckets.set(key, existing);
+  }
+
+  const sortedKeys = Array.from(buckets.keys()).sort((a, b) =>
+    a.localeCompare(b)
+  );
+
+  let running = 0;
+  return sortedKeys.map((key) => {
+    const bucket = buckets.get(key)!;
+    const netPnl = round2(bucket.netPnl);
+    running = round2(running + netPnl);
+
+    let label = key;
+    if (mode === 'weekly') {
+      const d = parseDateKey(key, timezone);
+      label = `Wk ${formatShortDateLabel(d, timezone)}`;
+    } else {
+      const [y, m] = key.split('-').map(Number);
+      const d =
+        timezone === 'local'
+          ? new Date(y, (m || 1) - 1, 1)
+          : new Date(Date.UTC(y, (m || 1) - 1, 1));
+      label = d.toLocaleDateString('en-US', {
+        month: 'short',
+        year: 'numeric',
+        timeZone: timezone === 'utc' ? 'UTC' : undefined,
+      });
+    }
+
+    return {
+      key,
+      label,
+      netPnl,
+      cumulativePnl: running,
+      tradeCount: bucket.tradeCount,
+    };
+  });
 }
 
 export function moveStrategyRule(
@@ -532,7 +1089,10 @@ export function moveStrategyRule(
   return next;
 }
 
-export function getInitials(displayName: string | null | undefined, email?: string | null): string {
+export function getInitials(
+  displayName: string | null | undefined,
+  email?: string | null
+): string {
   const source = (displayName || email || 'TJ').trim();
   if (!source) return 'TJ';
   const parts = source.split(/\s+/).filter(Boolean);
@@ -553,10 +1113,42 @@ export function getSafeRedirectPath(
   fallback = '/dashboard'
 ): string {
   if (!redirectedFrom) return fallback;
-  if (!redirectedFrom.startsWith('/') || redirectedFrom.startsWith('//')) {
+  if (
+    redirectedFrom.includes('\\') ||
+    /[\x00-\x1f\x7f]/.test(redirectedFrom) ||
+    !redirectedFrom.startsWith('/') ||
+    redirectedFrom.startsWith('//') ||
+    /^\/(%2f|%5c)/i.test(redirectedFrom)
+  ) {
     return fallback;
   }
-  return redirectedFrom;
+
+  try {
+    const decoded = decodeURIComponent(redirectedFrom);
+    if (
+      decoded.includes('\\') ||
+      /[\x00-\x1f\x7f]/.test(decoded) ||
+      decoded.startsWith('//')
+    ) {
+      return fallback;
+    }
+  } catch {
+    return fallback;
+  }
+
+  try {
+    const parsed = new URL(redirectedFrom, 'https://example.invalid');
+    if (
+      parsed.origin !== 'https://example.invalid' ||
+      !parsed.pathname.startsWith('/') ||
+      parsed.pathname.startsWith('//')
+    ) {
+      return fallback;
+    }
+    return redirectedFrom;
+  } catch {
+    return fallback;
+  }
 }
 
 export interface TradeExportRow {
@@ -574,21 +1166,23 @@ export interface TradeExportRow {
   Notes: string;
 }
 
-export function getTradeExportFilename(referenceDate: Date = new Date()): string {
+export function getTradeExportFilename(
+  referenceDate: Date = new Date()
+): string {
   const yyyy = referenceDate.getFullYear();
   const mm = String(referenceDate.getMonth() + 1).padStart(2, '0');
   const dd = String(referenceDate.getDate()).padStart(2, '0');
   return `TrackTheTrade_History_${yyyy}-${mm}-${dd}.xlsx`;
 }
 
-function toFiniteNumber(value: unknown): number {
-  const num = Number(value);
-  return Number.isFinite(num) ? num : 0;
+function sanitizeSpreadsheetCell(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 }
 
 export function buildTradeExportRows(
   trades: Trade[],
-  currency: Currency = 'USD'
+  currency: Currency = 'USD',
+  timezone: DateTimezone = 'utc'
 ): TradeExportRow[] {
   const pnlKey = `P&L (${currency})` as const;
 
@@ -596,10 +1190,11 @@ export function buildTradeExportRows(
     const parsedDate = new Date(trade.traded_at);
     const formattedDate = Number.isNaN(parsedDate.getTime())
       ? trade.traded_at
-      : toUtcDateKey(parsedDate);
+      : toDateKey(parsedDate, timezone);
 
     const checklistDetails = Array.isArray(trade.rule_audit)
       ? trade.rule_audit
+          .filter(isRuleAuditObject)
           .map((rule) => {
             const tag =
               rule.status === 'na'
@@ -607,15 +1202,16 @@ export function buildTradeExportRows(
                 : rule.followed
                 ? 'PASS'
                 : 'VIOLATED';
-            return `[${tag}] ${rule.label}`;
+            const label = typeof rule.label === 'string' ? rule.label : '';
+            return `[${tag}] ${label}`;
           })
           .join('; ')
       : '';
 
     return {
       Date: formattedDate,
-      Symbol: trade.symbol,
-      Strategy: trade.strategy_name_snapshot,
+      Symbol: sanitizeSpreadsheetCell(trade.symbol ?? ''),
+      Strategy: sanitizeSpreadsheetCell(trade.strategy_name_snapshot ?? ''),
       Side: trade.direction,
       Result: trade.result,
       'Entry Price': toFiniteNumber(trade.entry_price),
@@ -623,58 +1219,19 @@ export function buildTradeExportRows(
       'Position Size': toFiniteNumber(trade.position_size),
       [pnlKey]: toFiniteNumber(trade.pnl_amount),
       'Adherence (%)': toFiniteNumber(trade.adherence_score),
-      'Checklist Details': checklistDetails,
-      Notes: trade.notes ?? '',
+      'Checklist Details': sanitizeSpreadsheetCell(checklistDetails),
+      Notes: sanitizeSpreadsheetCell(trade.notes ?? ''),
     } as TradeExportRow;
   });
 }
 
-export interface BreakdownPerformanceRow {
-  key: string;
-  label: string;
-  trades: number;
-  wins: number;
-  losses: number;
-  winRate: number;
-  netPnl: number;
-  avgAdherence: number;
-}
-
-export interface AdherenceComparison {
-  adherentCount: number;
-  adherentNetPnl: number;
-  adherentWinRate: number | null;
-  adherentAvgPnl: number | null;
-  nonAdherentCount: number;
-  nonAdherentNetPnl: number;
-  nonAdherentWinRate: number | null;
-  nonAdherentAvgPnl: number | null;
-}
-
-export interface ViolatedRuleStat {
-  label: string;
-  count: number;
-}
-
-export interface AdvancedAnalytics {
-  grossProfit: number;
-  grossLoss: number;
-  profitFactor: number | null;
-  maxDrawdown: number;
-  avgWin: number | null;
-  avgLoss: number | null;
-  expectancy: number | null;
-  strategyPerformance: BreakdownPerformanceRow[];
-  instrumentPerformance: BreakdownPerformanceRow[];
-  adherenceComparison: AdherenceComparison;
-  mostViolatedRules: ViolatedRuleStat[];
-}
-
+/**
+ * Computes full analytics including breakdowns by strategy, instrument, direction,
+ * rule adherence comparison, and most violated rules.
+ * Delegates all core summary metrics to `computeUnifiedTradeSummary(trades)`.
+ */
 export function computeAdvancedAnalytics(trades: Trade[]): AdvancedAnalytics {
-  let grossProfit = 0;
-  let grossLoss = 0;
-  let winCount = 0;
-  let lossCount = 0;
+  const summary = computeUnifiedTradeSummary(trades);
 
   let adherentCount = 0;
   let adherentNetPnl = 0;
@@ -685,44 +1242,31 @@ export function computeAdvancedAnalytics(trades: Trade[]): AdvancedAnalytics {
 
   const byStrategy = new Map<
     string,
-    { label: string; trades: number; wins: number; losses: number; netPnl: number; adherenceSum: number }
+    {
+      label: string;
+      trades: number;
+      wins: number;
+      losses: number;
+      netPnl: number;
+      adherenceSum: number;
+    }
   >();
   const byInstrument = new Map<
     string,
-    { label: string; trades: number; wins: number; losses: number; netPnl: number; adherenceSum: number }
+    {
+      label: string;
+      trades: number;
+      wins: number;
+      losses: number;
+      netPnl: number;
+      adherenceSum: number;
+    }
   >();
-  const violatedCounts = new Map<string, { label: string; count: number }>();
+  const violatedCounts = new Map<string, ViolatedRuleStat>();
 
-  // Chronological order for accurate peak-to-trough max drawdown
-  const chronological = [...trades].sort(
-    (a, b) => new Date(a.traded_at).getTime() - new Date(b.traded_at).getTime()
-  );
-
-  let equity = 0;
-  let peak = 0;
-  let maxDrawdown = 0;
-
-  for (const trade of chronological) {
-    const pnl = Number(trade.pnl_amount) || 0;
-    const score = Number(trade.adherence_score) || 0;
-
-    equity += pnl;
-    if (equity > peak) {
-      peak = equity;
-    }
-    const drawdown = peak - equity;
-    if (drawdown > maxDrawdown) {
-      maxDrawdown = drawdown;
-    }
-
-    if (pnl > 0) {
-      grossProfit += pnl;
-    } else if (pnl < 0) {
-      grossLoss += Math.abs(pnl);
-    }
-
-    if (trade.result === 'Win') winCount += 1;
-    else if (trade.result === 'Loss') lossCount += 1;
+  for (const trade of trades) {
+    const pnl = toFiniteNumber(trade.pnl_amount);
+    const score = toFiniteNumber(trade.adherence_score);
 
     if (score === 100) {
       adherentCount += 1;
@@ -734,7 +1278,8 @@ export function computeAdvancedAnalytics(trades: Trade[]): AdvancedAnalytics {
       if (trade.result === 'Win') nonAdherentWins += 1;
     }
 
-    const stratKey = trade.strategy_id ?? `name::${trade.strategy_name_snapshot}`;
+    const stratKey =
+      trade.strategy_id ?? `name::${trade.strategy_name_snapshot}`;
     const stratRow = byStrategy.get(stratKey) ?? {
       label: trade.strategy_name_snapshot || 'Discretionary',
       trades: 0,
@@ -768,38 +1313,35 @@ export function computeAdvancedAnalytics(trades: Trade[]): AdvancedAnalytics {
 
     if (Array.isArray(trade.rule_audit)) {
       for (const rule of trade.rule_audit) {
+        if (!isRuleAuditObject(rule)) continue;
         if (!rule.followed && rule.status !== 'na') {
-          const cleanLabel = rule.label.trim();
+          const cleanLabel =
+            typeof rule.label === 'string' ? rule.label.trim() : '';
           if (!cleanLabel) continue;
-          const existing = violatedCounts.get(cleanLabel) ?? {
+          const key = `${rule.kind ?? 'rule'}::${cleanLabel}`;
+          const existing = violatedCounts.get(key) ?? {
             label: cleanLabel,
+            kind: rule.kind,
             count: 0,
           };
           existing.count += 1;
-          violatedCounts.set(cleanLabel, existing);
+          violatedCounts.set(key, existing);
         }
       }
     }
   }
 
-  const profitFactor =
-    grossLoss > 0
-      ? Math.round((grossProfit / grossLoss) * 100) / 100
-      : null;
-
-  const avgWin =
-    winCount > 0 ? Math.round((grossProfit / winCount) * 100) / 100 : null;
-  const avgLoss =
-    lossCount > 0 ? Math.round((grossLoss / lossCount) * 100) / 100 : null;
-  const expectancy =
-    trades.length > 0
-      ? Math.round(((grossProfit - grossLoss) / trades.length) * 100) / 100
-      : null;
-
   const toBreakdownRows = (
     map: Map<
       string,
-      { label: string; trades: number; wins: number; losses: number; netPnl: number; adherenceSum: number }
+      {
+        label: string;
+        trades: number;
+        wins: number;
+        losses: number;
+        netPnl: number;
+        adherenceSum: number;
+      }
     >
   ): BreakdownPerformanceRow[] =>
     Array.from(map.entries())
@@ -809,44 +1351,45 @@ export function computeAdvancedAnalytics(trades: Trade[]): AdvancedAnalytics {
         trades: r.trades,
         wins: r.wins,
         losses: r.losses,
-        winRate: Math.round((r.wins / r.trades) * 1000) / 10,
-        netPnl: Math.round(r.netPnl * 100) / 100,
-        avgAdherence: Math.round((r.adherenceSum / r.trades) * 10) / 10,
+        winRate: round1((r.wins / r.trades) * 100),
+        netPnl: round2(r.netPnl),
+        avgAdherence: round1(r.adherenceSum / r.trades),
       }))
       .sort((a, b) => b.netPnl - a.netPnl);
 
+  const adherenceComparison: AdherenceComparison = {
+    adherentCount,
+    adherentNetPnl: round2(adherentNetPnl),
+    adherentWinRate:
+      adherentCount > 0 ? round1((adherentWins / adherentCount) * 100) : null,
+    adherentAvgPnl:
+      adherentCount > 0 ? round2(adherentNetPnl / adherentCount) : null,
+    nonAdherentCount,
+    nonAdherentNetPnl: round2(nonAdherentNetPnl),
+    nonAdherentWinRate:
+      nonAdherentCount > 0
+        ? round1((nonAdherentWins / nonAdherentCount) * 100)
+        : null,
+    nonAdherentAvgPnl:
+      nonAdherentCount > 0
+        ? round2(nonAdherentNetPnl / nonAdherentCount)
+        : null,
+  };
+
   return {
-    grossProfit: Math.round(grossProfit * 100) / 100,
-    grossLoss: Math.round(grossLoss * 100) / 100,
-    profitFactor,
-    maxDrawdown: Math.round(maxDrawdown * 100) / 100,
-    avgWin,
-    avgLoss,
-    expectancy,
+    grossProfit: summary.grossProfit,
+    grossLoss: summary.grossLoss,
+    profitFactor: summary.profitFactor,
+    isZeroLossProfit: summary.isZeroLossProfit,
+    maxDrawdown: summary.maxDrawdown,
+    avgWin: summary.avgWin,
+    avgLoss: summary.avgLoss,
+    avgRiskReward: summary.avgRiskReward,
+    expectancy: summary.expectancy,
+    directionPerformance: summary.directionPerformance,
     strategyPerformance: toBreakdownRows(byStrategy),
     instrumentPerformance: toBreakdownRows(byInstrument),
-    adherenceComparison: {
-      adherentCount,
-      adherentNetPnl: Math.round(adherentNetPnl * 100) / 100,
-      adherentWinRate:
-        adherentCount > 0
-          ? Math.round((adherentWins / adherentCount) * 1000) / 10
-          : null,
-      adherentAvgPnl:
-        adherentCount > 0
-          ? Math.round((adherentNetPnl / adherentCount) * 100) / 100
-          : null,
-      nonAdherentCount,
-      nonAdherentNetPnl: Math.round(nonAdherentNetPnl * 100) / 100,
-      nonAdherentWinRate:
-        nonAdherentCount > 0
-          ? Math.round((nonAdherentWins / nonAdherentCount) * 1000) / 10
-          : null,
-      nonAdherentAvgPnl:
-        nonAdherentCount > 0
-          ? Math.round((nonAdherentNetPnl / nonAdherentCount) * 100) / 100
-          : null,
-    },
+    adherenceComparison,
     mostViolatedRules: Array.from(violatedCounts.values())
       .sort((a, b) => b.count - a.count)
       .slice(0, 8),

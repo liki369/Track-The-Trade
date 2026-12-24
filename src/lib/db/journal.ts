@@ -277,3 +277,60 @@ export async function deleteTrade(
     throw new Error(error.message);
   }
 }
+
+export async function clearUserJournalData(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<void> {
+  const { error: tradesError } = await supabase
+    .from('trades')
+    .delete()
+    .eq('user_id', userId);
+
+  if (tradesError) {
+    throw new Error(tradesError.message);
+  }
+
+  const { error: strategiesError } = await supabase
+    .from('strategies')
+    .delete()
+    .eq('user_id', userId);
+
+  if (strategiesError) {
+    throw new Error(strategiesError.message);
+  }
+
+  const { data: avatarFiles, error: listError } = await supabase.storage
+    .from('avatars')
+    .list(userId, { limit: 100 });
+
+  if (listError) {
+    throw new Error(listError.message);
+  }
+
+  const objectPaths = (avatarFiles ?? [])
+    .filter((file) => Boolean(file.name) && file.name !== '.emptyFolderPlaceholder')
+    .map((file) => `${userId}/${file.name}`);
+
+  if (objectPaths.length > 0) {
+    const { error: removeError } = await supabase.storage
+      .from('avatars')
+      .remove(objectPaths);
+
+    if (removeError) {
+      throw new Error(removeError.message);
+    }
+  }
+
+  const { error: profileError } = await supabase
+    .from('profiles')
+    .update({
+      avatar_url: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', userId);
+
+  if (profileError) {
+    throw new Error(profileError.message);
+  }
+}

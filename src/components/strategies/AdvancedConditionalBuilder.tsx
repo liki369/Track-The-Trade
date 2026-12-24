@@ -16,6 +16,7 @@ import type {
   ConditionalBlockKind,
   StrategyDocumentV2,
 } from '@/types/journal';
+import { Button } from '@/components/ui';
 
 interface AdvancedConditionalBuilderProps {
   name: string;
@@ -38,55 +39,64 @@ const BLOCK_KINDS: Array<{
   {
     kind: 'if',
     label: 'IF',
-    badgeClass: 'border-[#1A4040] bg-[#172222] text-[#EDCB5C]',
+    badgeClass:
+      'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent-primary)]',
     placeholder: 'Condition (e.g. 1H liquidity sweep occurs at session open)',
   },
   {
     kind: 'and',
     label: 'AND',
-    badgeClass: 'border-[#1A4040] bg-[#172222] text-[#A3ADAC]',
+    badgeClass:
+      'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]',
     placeholder: 'Additional required condition',
   },
   {
     kind: 'or',
     label: 'OR',
-    badgeClass: 'border-[#1A4040] bg-[#172222] text-[#A3ADAC]',
+    badgeClass:
+      'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)]',
     placeholder: 'Alternative condition',
   },
   {
     kind: 'wait',
     label: 'WAIT',
-    badgeClass: 'border-amber-500/40 bg-amber-500/10 text-amber-300',
+    badgeClass:
+      'border-[var(--status-warn)]/40 bg-[var(--status-warn-bg)] text-[var(--status-warn)]',
     placeholder: 'Wait trigger (e.g. Wait for 15m candle close)',
   },
   {
     kind: 'then',
     label: 'THEN',
-    badgeClass: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300',
+    badgeClass:
+      'border-[var(--status-profit)]/40 bg-[var(--status-profit-bg)] text-[var(--status-profit)]',
     placeholder: 'Execution action (e.g. Enter Long on retest)',
   },
   {
     kind: 'else',
     label: 'ELSE',
-    badgeClass: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
+    badgeClass:
+      'border-[var(--status-loss)]/40 bg-[var(--status-loss-bg)] text-[var(--status-loss)]',
     placeholder: 'Fallback action (e.g. Stay flat, no trade)',
   },
   {
     kind: 'invalidate',
     label: 'INVALIDATE',
-    badgeClass: 'border-rose-500/40 bg-rose-500/10 text-rose-300',
+    badgeClass:
+      'border-[var(--status-loss)]/40 bg-[var(--status-loss-bg)] text-[var(--status-loss)]',
     placeholder: 'Setup invalidation rule',
   },
   {
     kind: 'risk',
     label: 'RISK',
-    badgeClass: 'border-[#1A4040] bg-[#172222] text-[#EDCB5C]',
+    badgeClass:
+      'border-[var(--accent-primary)]/40 bg-[var(--accent-soft)] text-[var(--accent-primary)]',
     placeholder: 'Risk rule (e.g. Max 1% risk, hard SL below swing)',
   },
   {
     kind: 'exit',
     label: 'EXIT',
-    badgeClass: 'border-[#1A4040] bg-[#172222] text-[#F3F5F4]',
+    badgeClass:
+      'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]',
     placeholder: 'Exit / Take-Profit rule (e.g. Close 50% at 2R)',
   },
 ];
@@ -176,8 +186,8 @@ function BlockCard({
 
   return (
     <div
-      className={`rounded-xl border border-[#1A4040]/75 bg-[#0E1415] p-3.5 space-y-3 ${
-        depth > 0 ? 'ml-3 sm:ml-6 border-l-2 border-l-[#EDCB5C]/50' : ''
+      className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 space-y-3 ${
+        depth > 0 ? 'ml-3 sm:ml-6 border-l-2 border-l-[var(--accent-primary)]/50' : ''
       }`}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -185,12 +195,12 @@ function BlockCard({
           type="button"
           onClick={() => setExpanded((p) => !p)}
           aria-label={expanded ? 'Collapse block' : 'Expand block'}
-          className="rounded p-1 text-[#A3ADAC] hover:bg-[#172222] cursor-pointer"
+          className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] cursor-pointer"
         >
           {expanded ? (
-            <ChevronDown className="h-4 w-4" />
+            <ChevronDown className="h-4 w-4" aria-hidden="true" />
           ) : (
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
           )}
         </button>
 
@@ -206,7 +216,11 @@ function BlockCard({
           className={`rounded-lg border px-2.5 py-1 text-xs font-mono font-bold uppercase focus:outline-none cursor-pointer ${meta.badgeClass}`}
         >
           {BLOCK_KINDS.map((k) => (
-            <option key={k.kind} value={k.kind} className="bg-[#090D0E] text-[#F3F5F4]">
+            <option
+              key={k.kind}
+              value={k.kind}
+              className="bg-[var(--bg-surface)] text-[var(--text-primary)]"
+            >
               {k.label}
             </option>
           ))}
@@ -217,7 +231,7 @@ function BlockCard({
           value={block.condition}
           onChange={(e) => onUpdate(block.id, { condition: e.target.value })}
           placeholder={meta.placeholder}
-          className="flex-1 min-w-[180px] rounded-lg border border-[#1A4040] bg-[#090D0E] px-3 py-1.5 text-sm text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+          className="flex-1 min-w-[180px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
         />
 
         <div className="flex items-center gap-1 shrink-0">
@@ -226,8 +240,8 @@ function BlockCard({
             onClick={() => onUpdate(block.id, { required: !block.required })}
             className={`rounded-md border px-2 py-1 text-[10px] font-mono uppercase cursor-pointer ${
               block.required
-                ? 'border-[#EDCB5C]/40 bg-[#EDCB5C]/10 text-[#EDCB5C]'
-                : 'border-[#1A4040] bg-[#090D0E] text-[#697776]'
+                ? 'border-[var(--accent-primary)]/40 bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'
             }`}
           >
             {block.required ? 'Req' : 'Opt'}
@@ -238,26 +252,26 @@ function BlockCard({
             disabled={index === 0}
             onClick={() => onMove(index, 'up')}
             aria-label="Move block up"
-            className="rounded p-1 text-[#A3ADAC] hover:bg-[#172222] disabled:opacity-30 cursor-pointer"
+            className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] disabled:opacity-30 cursor-pointer"
           >
-            <ArrowUp className="h-3.5 w-3.5" />
+            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             disabled={index === total - 1}
             onClick={() => onMove(index, 'down')}
             aria-label="Move block down"
-            className="rounded p-1 text-[#A3ADAC] hover:bg-[#172222] disabled:opacity-30 cursor-pointer"
+            className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] disabled:opacity-30 cursor-pointer"
           >
-            <ArrowDown className="h-3.5 w-3.5" />
+            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => onRemove(block.id)}
             aria-label="Remove block"
-            className="rounded p-1 text-[#697776] hover:bg-rose-500/10 hover:text-rose-400 cursor-pointer"
+            className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--status-loss-bg)] hover:text-[var(--status-loss)] cursor-pointer"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -272,11 +286,14 @@ function BlockCard({
                 onUpdate(block.id, { value: e.target.value || undefined })
               }
               placeholder="Optional parameter / threshold (e.g. 15m, 1.5R, 1%)"
-              className="w-full sm:w-80 rounded-lg border border-[#1A4040]/70 bg-[#090D0E] px-2.5 py-1.5 text-xs font-mono text-[#A3ADAC] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+              className="w-full sm:w-80 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-1.5 text-xs font-mono text-[var(--text-secondary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
             />
             {depth < 4 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <CornerDownRight className="h-3.5 w-3.5 text-[#697776]" />
+                <CornerDownRight
+                  className="h-3.5 w-3.5 text-[var(--text-muted)]"
+                  aria-hidden="true"
+                />
                 {(
                   [
                     'if',
@@ -294,7 +311,7 @@ function BlockCard({
                     key={childKind}
                     type="button"
                     onClick={() => onAddChild(block.id, childKind)}
-                    className="rounded-md border border-[#1A4040] bg-[#111A1A] hover:border-[#EDCB5C]/50 px-2 py-1 text-[10px] font-mono uppercase text-[#A3ADAC] hover:text-[#F3F5F4] cursor-pointer"
+                    className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent-primary)]/50 px-2 py-1 text-[10px] font-mono uppercase text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
                   >
                     + {childKind}
                   </button>
@@ -407,11 +424,11 @@ export default function AdvancedConditionalBuilder({
   return (
     <div className="space-y-6">
       {/* Name & Description */}
-      <div className="rounded-2xl border border-[#1A4040]/75 bg-[#111A1A] p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
           <label
             htmlFor="adv-strat-name"
-            className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
+            className="block text-xs font-medium uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
           >
             Strategy Name *
           </label>
@@ -421,13 +438,13 @@ export default function AdvancedConditionalBuilder({
             value={name}
             onChange={(e) => onChangeName(e.target.value)}
             placeholder="e.g. London Breakout Conditional Logic"
-            className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm text-[#F3F5F4] focus:border-[#EDCB5C] focus:outline-none"
+            className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
           />
         </div>
         <div>
           <label
             htmlFor="adv-strat-desc"
-            className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
+            className="block text-xs font-medium uppercase tracking-wider text-[var(--text-secondary)] mb-1.5"
           >
             Description
           </label>
@@ -437,44 +454,51 @@ export default function AdvancedConditionalBuilder({
             value={description}
             onChange={(e) => onChangeDescription(e.target.value)}
             placeholder="Summary of conditional execution flow..."
-            className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm text-[#F3F5F4] focus:border-[#EDCB5C] focus:outline-none"
+            className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
           />
         </div>
       </div>
 
       {/* Main Grid: Structured Logic Editor + Readable Conditional Preview */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        <div className="xl:col-span-8 rounded-2xl border border-[#1A4040]/75 bg-[#111A1A] p-5 space-y-4">
+        <div className="xl:col-span-8 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-[#F3F5F4]">
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
                 Conditional Logic Blocks
               </h2>
-              <p className="text-xs text-[#A3ADAC]">
+              <p className="text-xs text-[var(--text-secondary)]">
                 Build nested IF / THEN / ELSE / AND / OR / WAIT / INVALIDATE / RISK / EXIT rules.
               </p>
             </div>
           </div>
 
           {/* Add Block Toolbar */}
-          <div className="flex flex-wrap gap-1.5 pb-2 border-b border-[#1A4040]/60">
+          <div className="flex flex-wrap gap-1.5 pb-2 border-b border-[var(--border-subtle)]">
             {BLOCK_KINDS.map((k) => (
               <button
                 key={k.kind}
                 type="button"
                 onClick={() => handleAddRootBlock(k.kind)}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#1A4040] bg-[#0E1415] hover:border-[#EDCB5C]/50 px-2.5 py-1.5 text-xs font-mono font-semibold text-[#F3F5F4] transition cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] hover:border-[var(--accent-primary)]/50 px-2.5 py-1.5 text-xs font-mono font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
               >
-                <Plus className="h-3 w-3 text-[#EDCB5C]" />
+                <Plus
+                  className="h-3 w-3 text-[var(--accent-primary)]"
+                  aria-hidden="true"
+                />
                 {k.label}
               </button>
             ))}
           </div>
 
           {doc.conditionalBlocks.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-[#1A4040] bg-[#0E1415] p-8 text-center">
-              <p className="text-sm text-[#A3ADAC]">
-                No conditional blocks yet. Click <span className="text-[#EDCB5C] font-mono">+ IF</span> above to start your logic tree.
+            <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-8 text-center">
+              <p className="text-sm text-[var(--text-secondary)]">
+                No conditional blocks yet. Click{' '}
+                <span className="text-[var(--accent-primary)] font-mono font-semibold">
+                  + IF
+                </span>{' '}
+                above to start your logic tree.
               </p>
             </div>
           ) : (
@@ -498,33 +522,33 @@ export default function AdvancedConditionalBuilder({
         </div>
 
         {/* Readable Conditional Preview */}
-        <div className="xl:col-span-4 rounded-2xl border border-[#1A4040]/75 bg-[#111A1A] p-5 flex flex-col justify-between gap-4">
+        <div className="xl:col-span-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <div>
-              <h3 className="text-sm font-semibold text-[#F3F5F4]">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
                 Conditional Preview
               </h3>
-              <p className="text-xs text-[#697776]">
+              <p className="text-xs text-[var(--text-muted)]">
                 Human-readable execution logic
               </p>
             </div>
 
             {previewLines.length === 0 ? (
-              <p className="text-xs text-[#697776] italic py-4">
+              <p className="text-xs text-[var(--text-muted)] italic py-4">
                 Add conditional blocks to preview your strategy logic.
               </p>
             ) : (
-              <div className="rounded-xl border border-[#1A4040]/70 bg-[#090D0E] p-3.5 space-y-1.5 font-mono text-xs max-h-[420px] overflow-y-auto">
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 space-y-1.5 font-mono text-xs max-h-[420px] overflow-y-auto">
                 {previewLines.map((line) => (
                   <div
                     key={line.id}
                     style={{ paddingLeft: `${line.depth * 14}px` }}
                     className="flex items-start gap-2 leading-relaxed"
                   >
-                    <span className="text-[#EDCB5C] font-bold shrink-0 uppercase">
+                    <span className="text-[var(--accent-primary)] font-bold shrink-0 uppercase">
                       {line.kind}
                     </span>
-                    <span className="text-[#F3F5F4] break-words">
+                    <span className="text-[var(--text-primary)] break-words">
                       {line.text}
                     </span>
                   </div>
@@ -533,23 +557,25 @@ export default function AdvancedConditionalBuilder({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-[#1A4040]/60">
-            <button
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-[var(--border-subtle)]">
+            <Button
               type="button"
+              variant="secondary"
+              size="sm"
               disabled={busy}
               onClick={onSaveDraft}
-              className="rounded-xl border border-[#1A4040] bg-[#172222] hover:border-[#EDCB5C]/50 disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-[#F3F5F4] transition cursor-pointer"
             >
               {busy ? 'Saving...' : 'Save Draft'}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="primary"
+              size="sm"
               disabled={busy}
               onClick={onSaveActivate}
-              className="rounded-xl bg-[#EDCB5C] hover:bg-[#F29F05] disabled:opacity-50 px-4 py-2 text-xs font-semibold text-[#090D0E] transition cursor-pointer"
             >
               {busy ? 'Saving...' : 'Save & Activate'}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

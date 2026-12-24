@@ -29,6 +29,13 @@ import type {
   StrategyStatus,
 } from '@/types/journal';
 import { useAppContext } from '@/components/AppProvider';
+import {
+  Button,
+  ConfirmDialog,
+  Input,
+  StatusBadge,
+  useToast,
+} from '@/components/ui';
 import SimpleChecklistBuilder from '@/components/strategies/SimpleChecklistBuilder';
 import AdvancedConditionalBuilder from '@/components/strategies/AdvancedConditionalBuilder';
 import StrategyFlowCanvas, {
@@ -62,6 +69,7 @@ export default function StrategyBuilderShell({
   onBackToLibrary,
 }: StrategyBuilderShellProps) {
   const { userId, setStrategies } = useAppContext();
+  const toast = useToast();
 
   const initialParsed = useMemo(
     () =>
@@ -98,6 +106,7 @@ export default function StrategyBuilderShell({
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [showLegacyJson, setShowLegacyJson] = useState(false);
+  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
 
   const autosaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -175,8 +184,12 @@ export default function StrategyBuilderShell({
           id: createRuleId('node'),
           label: '',
           kind,
-          x: parent ? Math.max(20, parent.x + offsetX) : 60 + (prev.length % 4) * 280,
-          y: parent ? Math.max(20, parent.y + 205) : 40 + Math.floor(prev.length / 4) * 200,
+          x: parent
+            ? Math.max(20, parent.x + offsetX)
+            : 60 + (prev.length % 4) * 280,
+          y: parent
+            ? Math.max(20, parent.y + 205)
+            : 40 + Math.floor(prev.length / 4) * 200,
           parentId,
           branch,
         },
@@ -189,7 +202,9 @@ export default function StrategyBuilderShell({
       const trimmedName = name.trim();
       if (!trimmedName) {
         if (!isAutosave) {
-          setError('Strategy name is required before saving.');
+          const msg = 'Strategy name is required before saving.';
+          setError(msg);
+          toast.error('Missing strategy name', msg);
         }
         return;
       }
@@ -249,20 +264,36 @@ export default function StrategyBuilderShell({
         setIsDirty(false);
         setSaveState('saved');
         if (!isAutosave) {
-          setSuccessMsg(
-            isActive
-              ? `Strategy "${trimmedName}" saved and activated.`
-              : `Strategy "${trimmedName}" saved as draft.`
+          const msg = isActive
+            ? `Strategy "${trimmedName}" saved and activated.`
+            : `Strategy "${trimmedName}" saved as draft.`;
+          setSuccessMsg(msg);
+          toast.success(
+            isActive ? 'Strategy activated' : 'Draft saved',
+            msg
           );
         }
       } catch (err) {
         setSaveState('error');
-        setError(
-          err instanceof Error ? err.message : 'Failed to save strategy.'
-        );
+        const msg =
+          err instanceof Error ? err.message : 'Failed to save strategy.';
+        setError(msg);
+        if (!isAutosave) {
+          toast.error('Save failed', msg);
+        }
       }
     },
-    [name, description, doc, mode, flowNodes, strategyId, userId, setStrategies]
+    [
+      name,
+      description,
+      doc,
+      mode,
+      flowNodes,
+      strategyId,
+      userId,
+      setStrategies,
+      toast,
+    ]
   );
 
   // Debounced autosave for existing strategies when dirty and name is non-empty
@@ -283,12 +314,8 @@ export default function StrategyBuilderShell({
   }, [isDirty, strategyId, name, doc, description, mode, persistStrategy]);
 
   function handleBack() {
-    if (
-      isDirty &&
-      !window.confirm(
-        'You have unsaved changes. Leave the builder without saving?'
-      )
-    ) {
+    if (isDirty) {
+      setDiscardDialogOpen(true);
       return;
     }
     onBackToLibrary();
@@ -300,9 +327,10 @@ export default function StrategyBuilderShell({
       legacyUnparsedRules: undefined,
     }));
     setIsDirty(true);
-    setSuccessMsg(
-      'Legacy unparsed rules acknowledged. Save the strategy to persist.'
-    );
+    const msg =
+      'Legacy unparsed rules acknowledged. Save the strategy to persist.';
+    setSuccessMsg(msg);
+    toast.info('Legacy rules reviewed', msg);
   }
 
   const hasUnparsed =
@@ -317,74 +345,83 @@ export default function StrategyBuilderShell({
           <button
             type="button"
             onClick={handleBack}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#A3ADAC] hover:text-[#EDCB5C] transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             Back to Strategy Library
           </button>
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-[#F3F5F4]">
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
               {strategyId ? name || 'Edit Strategy' : 'Create New Strategy'}
             </h1>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-mono font-semibold border ${
+            <StatusBadge
+              tone={
                 doc.status === 'active'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
+                  ? 'active'
                   : doc.status === 'archived'
-                  ? 'border-[#1A4040] bg-[#172222] text-[#697776]'
-                  : 'border-[#EDCB5C]/40 bg-[#EDCB5C]/10 text-[#EDCB5C]'
-              }`}
+                  ? 'archived'
+                  : 'draft'
+              }
+              className="font-mono uppercase"
             >
-              {doc.status.toUpperCase()}
-            </span>
+              {doc.status}
+            </StatusBadge>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {/* Autosave Status */}
-          <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#1A4040]/70 bg-[#111A1A] px-3 py-1.5 text-xs font-mono">
+          <div className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-mono">
             {saveState === 'saving' ? (
               <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#EDCB5C]" />
-                <span className="text-[#EDCB5C]">Saving...</span>
+                <Loader2
+                  className="h-3.5 w-3.5 animate-spin text-[var(--accent-primary)]"
+                  aria-hidden="true"
+                />
+                <span className="text-[var(--accent-primary)]">Saving...</span>
               </>
             ) : isDirty ? (
-              <span className="text-amber-300">Unsaved changes</span>
+              <span className="text-[var(--status-warn)]">Unsaved changes</span>
             ) : saveState === 'saved' ? (
               <>
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                <span className="text-emerald-400">Saved</span>
+                <CheckCircle2
+                  className="h-3.5 w-3.5 text-[var(--status-profit)]"
+                  aria-hidden="true"
+                />
+                <span className="text-[var(--status-profit)]">Saved</span>
               </>
             ) : (
-              <span className="text-[#697776]">
+              <span className="text-[var(--text-muted)]">
                 {strategyId ? 'Autosave ready' : 'Draft not saved yet'}
               </span>
             )}
           </div>
 
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             disabled={saveState === 'saving'}
             onClick={() => void persistStrategy('draft', false)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1A4040] bg-[#172222] hover:border-[#EDCB5C]/50 px-3.5 py-2 text-xs font-semibold text-[#F3F5F4] transition cursor-pointer"
+            leftIcon={
+              <Save className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
+            }
           >
-            <Save className="h-3.5 w-3.5 text-[#EDCB5C]" />
             Save Draft
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
             disabled={saveState === 'saving'}
             onClick={() => void persistStrategy('active', false)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#EDCB5C] hover:bg-[#F29F05] px-4 py-2 text-xs font-semibold text-[#090D0E] transition cursor-pointer"
           >
             Save &amp; Activate
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Mode Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1A4040]/75 bg-[#111A1A] p-2">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2">
         <div
           role="tablist"
           aria-label="Strategy builder modes"
@@ -395,13 +432,13 @@ export default function StrategyBuilderShell({
             role="tab"
             aria-selected={mode === 'simple'}
             onClick={() => handleModeSwitch('simple')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
               mode === 'simple'
-                ? 'bg-[#EDCB5C] text-[#090D0E]'
-                : 'text-[#A3ADAC] hover:bg-[#172222] hover:text-[#F3F5F4]'
+                ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <ListChecks className="h-3.5 w-3.5" />
+            <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
             Simple Checklist (5-Step)
           </button>
 
@@ -410,13 +447,13 @@ export default function StrategyBuilderShell({
             role="tab"
             aria-selected={mode === 'advanced'}
             onClick={() => handleModeSwitch('advanced')}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
               mode === 'advanced'
-                ? 'bg-[#EDCB5C] text-[#090D0E]'
-                : 'text-[#A3ADAC] hover:bg-[#172222] hover:text-[#F3F5F4]'
+                ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <Sliders className="h-3.5 w-3.5" />
+            <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
             Advanced Conditional
           </button>
 
@@ -426,13 +463,13 @@ export default function StrategyBuilderShell({
               role="tab"
               aria-selected={mode === 'flowchart'}
               onClick={() => handleModeSwitch('flowchart')}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors cursor-pointer ${
                 mode === 'flowchart'
-                  ? 'bg-[#EDCB5C] text-[#090D0E]'
-                  : 'text-[#A3ADAC] hover:bg-[#172222] hover:text-[#F3F5F4]'
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <GitBranch className="h-3.5 w-3.5" />
+              <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
               Legacy Flowchart
             </button>
           )}
@@ -443,9 +480,9 @@ export default function StrategyBuilderShell({
       {error && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"
+          className="flex items-start gap-2.5 rounded-xl border border-[var(--status-loss)]/35 bg-[var(--status-loss-bg)] px-4 py-3 text-sm text-[var(--status-loss)]"
         >
-          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{error}</span>
         </div>
       )}
@@ -453,19 +490,19 @@ export default function StrategyBuilderShell({
       {successMsg && (
         <div
           role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300"
+          className="flex items-start gap-2.5 rounded-xl border border-[var(--status-profit)]/35 bg-[var(--status-profit-bg)] px-4 py-3 text-sm text-[var(--status-profit)]"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
+          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>{successMsg}</span>
         </div>
       )}
 
       {/* Legacy / Needs Review Section */}
       {hasUnparsed && (
-        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
+        <div className="rounded-xl border border-[var(--status-warn)]/40 bg-[var(--status-warn-bg)] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-amber-300">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
+            <div className="flex items-center gap-2 text-[var(--status-warn)]">
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span className="text-xs font-semibold uppercase tracking-wider">
                 Legacy Rules Need Manual Review
               </span>
@@ -474,24 +511,24 @@ export default function StrategyBuilderShell({
               <button
                 type="button"
                 onClick={() => setShowLegacyJson((p) => !p)}
-                className="text-xs font-mono text-amber-200 underline cursor-pointer"
+                className="text-xs font-mono text-[var(--status-warn)] underline cursor-pointer"
               >
                 {showLegacyJson ? 'Hide Original JSON' : 'Inspect Original JSON'}
               </button>
-              <button
-                type="button"
+              <Button
+                variant="primary"
+                size="sm"
                 onClick={handleConfirmReviewUnparsed}
-                className="rounded-lg bg-amber-500 hover:bg-amber-400 px-3 py-1 text-xs font-semibold text-[#090D0E] cursor-pointer"
               >
                 Mark Reviewed
-              </button>
+              </Button>
             </div>
           </div>
-          <p className="text-xs text-amber-200/90">
+          <p className="text-xs text-[var(--text-secondary)]">
             Some legacy rule entries could not be automatically mapped without risking data loss. Their original JSON is preserved below until you confirm.
           </p>
           {showLegacyJson && (
-            <pre className="rounded-lg bg-[#090D0E] border border-[#1A4040] p-3 text-xs font-mono text-[#A3ADAC] overflow-x-auto">
+            <pre className="rounded-lg bg-[var(--bg-canvas)] border border-[var(--border-subtle)] p-3 text-xs font-mono text-[var(--text-secondary)] overflow-x-auto">
               {JSON.stringify(doc.legacyUnparsedRules, null, 2)}
             </pre>
           )}
@@ -529,29 +566,19 @@ export default function StrategyBuilderShell({
 
       {mode === 'flowchart' && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-[#1A4040]/75 bg-[#111A1A] p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5">
-                Strategy Name
-              </label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => handleNameChange(e.target.value)}
-                className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2 text-sm text-[#F3F5F4] focus:border-[#EDCB5C] focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5">
-                Description
-              </label>
-              <input
-                type="text"
-                value={description}
-                onChange={(e) => handleDescriptionChange(e.target.value)}
-                className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2 text-sm text-[#F3F5F4] focus:border-[#EDCB5C] focus:outline-none"
-              />
-            </div>
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Input
+              label="Strategy Name"
+              type="text"
+              value={name}
+              onChange={(e) => handleNameChange(e.target.value)}
+            />
+            <Input
+              label="Description"
+              type="text"
+              value={description}
+              onChange={(e) => handleDescriptionChange(e.target.value)}
+            />
           </div>
 
           <StrategyFlowCanvas
@@ -566,6 +593,20 @@ export default function StrategyBuilderShell({
           />
         </div>
       )}
+
+      <ConfirmDialog
+        open={discardDialogOpen}
+        onClose={() => setDiscardDialogOpen(false)}
+        onConfirm={() => {
+          setDiscardDialogOpen(false);
+          onBackToLibrary();
+        }}
+        title="Unsaved Strategy Changes"
+        description="You have unsaved changes in this strategy. Leave the builder without saving?"
+        confirmLabel="Discard Changes"
+        cancelLabel="Keep Editing"
+        variant="danger"
+      />
     </div>
   );
 }

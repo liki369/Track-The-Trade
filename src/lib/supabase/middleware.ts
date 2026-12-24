@@ -65,7 +65,10 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (user && isAuthPath(pathname)) {
+  const isRecoveryFlow =
+    pathname === '/login' && request.nextUrl.searchParams.get('recovery') === '1';
+
+  if (user && isAuthPath(pathname) && !isRecoveryFlow) {
     const dashboardUrl = request.nextUrl.clone();
     dashboardUrl.pathname = '/dashboard';
     dashboardUrl.search = '';

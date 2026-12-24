@@ -206,27 +206,30 @@ export default function ConditionGroupEditor({
 
   return (
     <div
-      className={`rounded-xl border border-[#1A4040]/75 p-4 space-y-4 ${
-        depth === 0 ? 'bg-[#0E1415]' : 'bg-[#111A1A] ml-2 sm:ml-4'
+      className={`rounded-xl border border-[var(--border-subtle)] p-4 space-y-4 ${
+        depth === 0
+          ? 'bg-[var(--bg-elevated)]'
+          : 'bg-[var(--bg-surface)] ml-2 sm:ml-4'
       }`}
     >
-      {/* Group Header: Operator AND/OR + Add Sub-Group */}
+      {/* Group Header: Operator AND/OR */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <div
             role="group"
             aria-label="Condition group operator"
-            className="inline-flex rounded-lg border border-[#1A4040] bg-[#090D0E] p-0.5"
+            className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5"
           >
             {(['AND', 'OR'] as const).map((op) => (
               <button
                 key={op}
                 type="button"
+                aria-pressed={group.operator === op}
                 onClick={() => setOperator(op)}
-                className={`rounded-md px-2.5 py-1 text-xs font-mono font-semibold transition cursor-pointer ${
+                className={`rounded-md px-2.5 py-1 text-xs font-mono font-semibold transition-colors cursor-pointer ${
                   group.operator === op
-                    ? 'bg-[#EDCB5C] text-[#090D0E]'
-                    : 'text-[#A3ADAC] hover:text-[#F3F5F4]'
+                    ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {op}
@@ -234,7 +237,7 @@ export default function ConditionGroupEditor({
             ))}
           </div>
 
-          <span className="text-xs text-[#A3ADAC]">
+          <span className="text-xs text-[var(--text-secondary)]">
             {group.operator === 'AND'
               ? 'All conditions in this group must be met'
               : 'At least one condition in this group must be met'}
@@ -245,7 +248,7 @@ export default function ConditionGroupEditor({
       {/* Preset Checkboxes */}
       {presets.length > 0 && depth === 0 && (
         <div className="space-y-2">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-[#697776]">
+          <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
             Quick Presets
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -257,21 +260,22 @@ export default function ConditionGroupEditor({
                 <button
                   key={preset.label}
                   type="button"
+                  aria-pressed={checked}
                   onClick={() => handleTogglePreset(preset)}
-                  className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs transition cursor-pointer ${
+                  className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs transition-colors cursor-pointer ${
                     checked
-                      ? 'border-[#EDCB5C]/60 bg-[#172222] text-[#F3F5F4]'
-                      : 'border-[#1A4040]/60 bg-[#090D0E] text-[#A3ADAC] hover:border-[#1A4040] hover:text-[#F3F5F4]'
+                      ? 'border-[var(--accent-primary)]/60 bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <span
                     className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
                       checked
-                        ? 'border-[#EDCB5C] bg-[#EDCB5C] text-[#090D0E]'
-                        : 'border-[#697776] bg-transparent'
+                        ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                        : 'border-[var(--text-muted)] bg-transparent'
                     }`}
                   >
-                    {checked && <Check className="h-3 w-3 stroke-[3]" />}
+                    {checked && <Check className="h-3 w-3 stroke-[3]" aria-hidden="true" />}
                   </span>
                   <span className="truncate">{preset.label}</span>
                 </button>
@@ -290,10 +294,10 @@ export default function ConditionGroupEditor({
             return (
               <div
                 key={item.id}
-                className="rounded-lg border border-[#1A4040]/70 bg-[#111A1A] p-2.5 space-y-2"
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 space-y-2"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                  <span className="shrink-0 font-mono text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[#172222] text-[#EDCB5C] border border-[#1A4040]">
+                  <span className="shrink-0 font-mono text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--accent-primary)] border border-[var(--border-subtle)]">
                     {idx === 0 ? 'RULE' : group.operator}
                   </span>
 
@@ -304,7 +308,7 @@ export default function ConditionGroupEditor({
                       handleUpdateItem(item.id, { label: e.target.value })
                     }
                     aria-label={`Condition ${idx + 1}`}
-                    className="flex-1 min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm text-[#F3F5F4] focus:border-[#1A4040] focus:bg-[#090D0E] focus:outline-none"
+                    className="flex-1 min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-sm text-[var(--text-primary)] focus:border-[var(--border-subtle)] focus:bg-[var(--bg-canvas)] focus:outline-none"
                   />
 
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -320,7 +324,7 @@ export default function ConditionGroupEditor({
                           }
                           placeholder="TF"
                           aria-label="Timeframe"
-                          className="w-14 rounded-md border border-[#1A4040] bg-[#090D0E] px-2 py-1 text-xs font-mono text-[#A3ADAC] focus:border-[#EDCB5C] focus:outline-none"
+                          className="w-14 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-xs font-mono text-[var(--text-secondary)] focus:border-[var(--accent-primary)] focus:outline-none"
                         />
                         <input
                           type="text"
@@ -332,7 +336,7 @@ export default function ConditionGroupEditor({
                           }
                           placeholder="Indicator"
                           aria-label="Indicator"
-                          className="w-24 rounded-md border border-[#1A4040] bg-[#090D0E] px-2 py-1 text-xs text-[#A3ADAC] focus:border-[#EDCB5C] focus:outline-none"
+                          className="w-24 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-xs text-[var(--text-secondary)] focus:border-[var(--accent-primary)] focus:outline-none"
                         />
                       </>
                     )}
@@ -341,9 +345,9 @@ export default function ConditionGroupEditor({
                       type="button"
                       onClick={() => handleAddSubRule(item.id)}
                       title="Link a sub-rule directly under this main rule"
-                      className="inline-flex items-center gap-1 rounded-md border border-[#1A4040] bg-[#090D0E] px-2 py-1 text-[10px] font-medium text-[#A3ADAC] hover:border-[#EDCB5C]/50 hover:text-[#EDCB5C] transition cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2 py-1 text-[10px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent-primary)]/50 hover:text-[var(--accent-primary)] transition-colors cursor-pointer"
                     >
-                      <CornerDownRight className="h-3 w-3" />
+                      <CornerDownRight className="h-3 w-3" aria-hidden="true" />
                       Sub-rule
                     </button>
 
@@ -352,10 +356,10 @@ export default function ConditionGroupEditor({
                       onClick={() =>
                         handleUpdateItem(item.id, { required: !item.required })
                       }
-                      className={`rounded-md px-2 py-1 text-[10px] font-mono font-semibold uppercase border transition cursor-pointer ${
+                      className={`rounded-md px-2 py-1 text-[10px] font-mono font-semibold uppercase border transition-colors cursor-pointer ${
                         item.required
-                          ? 'border-[#EDCB5C]/40 bg-[#EDCB5C]/10 text-[#EDCB5C]'
-                          : 'border-[#1A4040] bg-[#090D0E] text-[#697776]'
+                          ? 'border-[var(--accent-primary)]/40 bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'
                       }`}
                     >
                       {item.required ? 'Required' : 'Optional'}
@@ -366,50 +370,51 @@ export default function ConditionGroupEditor({
                       disabled={idx === 0}
                       onClick={() => handleMoveItem(idx, 'up')}
                       aria-label="Move condition up"
-                      className="rounded p-1 text-[#A3ADAC] hover:bg-[#172222] hover:text-[#F3F5F4] disabled:opacity-30 cursor-pointer"
+                      className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
                     >
-                      <ArrowUp className="h-3.5 w-3.5" />
+                      <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       disabled={idx === group.items.length - 1}
                       onClick={() => handleMoveItem(idx, 'down')}
                       aria-label="Move condition down"
-                      className="rounded p-1 text-[#A3ADAC] hover:bg-[#172222] hover:text-[#F3F5F4] disabled:opacity-30 cursor-pointer"
+                      className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
                     >
-                      <ArrowDown className="h-3.5 w-3.5" />
+                      <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRemoveItem(item.id)}
                       aria-label="Remove condition"
-                      className="rounded p-1 text-[#697776] hover:bg-rose-500/10 hover:text-rose-400 cursor-pointer"
+                      className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--status-loss-bg)] hover:text-[var(--status-loss)] cursor-pointer"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
 
                 {/* Linked Sub-Rules */}
                 {subRules.length > 0 && (
-                  <div className="ml-3 sm:ml-6 pl-3 border-l-2 border-[#EDCB5C]/40 space-y-2 pt-1">
+                  <div className="ml-3 sm:ml-6 pl-3 border-l-2 border-[var(--accent-primary)]/45 space-y-2 pt-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-mono uppercase tracking-wider text-[#A3ADAC]">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-secondary)]">
                           Linked Sub-Rules
                         </span>
-                        <div className="inline-flex rounded-md border border-[#1A4040] bg-[#090D0E] p-0.5">
+                        <div className="inline-flex rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-0.5">
                           {(['AND', 'OR'] as const).map((op) => (
                             <button
                               key={op}
                               type="button"
+                              aria-pressed={subOp === op}
                               onClick={() =>
                                 handleUpdateItem(item.id, { subOperator: op })
                               }
-                              className={`rounded px-2 py-0.5 text-[10px] font-mono font-semibold transition cursor-pointer ${
+                              className={`rounded px-2 py-0.5 text-[10px] font-mono font-semibold transition-colors cursor-pointer ${
                                 subOp === op
-                                  ? 'bg-[#EDCB5C] text-[#090D0E]'
-                                  : 'text-[#A3ADAC] hover:text-[#F3F5F4]'
+                                  ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                               }`}
                             >
                               {op}
@@ -417,7 +422,7 @@ export default function ConditionGroupEditor({
                           ))}
                         </div>
                       </div>
-                      <span className="text-[10px] text-[#697776]">
+                      <span className="text-[10px] text-[var(--text-muted)]">
                         {subOp === 'OR'
                           ? 'Any 1 sub-rule checks the main rule'
                           : 'All required (or 1 optional) sub-rule checks the main rule'}
@@ -428,9 +433,9 @@ export default function ConditionGroupEditor({
                       {subRules.map((sub, subIdx) => (
                         <div
                           key={sub.id}
-                          className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-[#1A4040]/60 bg-[#0E1415] px-2.5 py-2"
+                          className="flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-2"
                         >
-                          <span className="shrink-0 font-mono text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[#172222] text-[#A3ADAC] border border-[#1A4040]">
+                          <span className="shrink-0 font-mono text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)]">
                             {subIdx === 0 ? 'SUB' : subOp}
                           </span>
                           <input
@@ -443,7 +448,7 @@ export default function ConditionGroupEditor({
                             }
                             placeholder="Describe linked sub-rule..."
                             aria-label={`Sub-rule ${subIdx + 1} for ${item.label || `Rule ${idx + 1}`}`}
-                            className="flex-1 min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-xs text-[#F3F5F4] placeholder-[#697776] focus:border-[#1A4040] focus:bg-[#090D0E] focus:outline-none"
+                            className="flex-1 min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-subtle)] focus:bg-[var(--bg-canvas)] focus:outline-none"
                           />
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
@@ -453,10 +458,10 @@ export default function ConditionGroupEditor({
                                   required: !sub.required,
                                 })
                               }
-                              className={`rounded-md px-2 py-0.5 text-[10px] font-mono font-semibold uppercase border transition cursor-pointer ${
+                              className={`rounded-md px-2 py-0.5 text-[10px] font-mono font-semibold uppercase border transition-colors cursor-pointer ${
                                 sub.required
-                                  ? 'border-[#EDCB5C]/40 bg-[#EDCB5C]/10 text-[#EDCB5C]'
-                                  : 'border-[#1A4040] bg-[#090D0E] text-[#697776]'
+                                  ? 'border-[var(--accent-primary)]/40 bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'
                               }`}
                             >
                               {sub.required ? 'Required' : 'Optional'}
@@ -468,9 +473,9 @@ export default function ConditionGroupEditor({
                                 handleMoveSubRule(item.id, subIdx, 'up')
                               }
                               aria-label="Move sub-rule up"
-                              className="rounded p-1 text-[#A3ADAC] hover:bg-[#172222] hover:text-[#F3F5F4] disabled:opacity-30 cursor-pointer"
+                              className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
                             >
-                              <ArrowUp className="h-3 w-3" />
+                              <ArrowUp className="h-3 w-3" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
@@ -479,9 +484,9 @@ export default function ConditionGroupEditor({
                                 handleMoveSubRule(item.id, subIdx, 'down')
                               }
                               aria-label="Move sub-rule down"
-                              className="rounded p-1 text-[#A3ADAC] hover:bg-[#172222] hover:text-[#F3F5F4] disabled:opacity-30 cursor-pointer"
+                              className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
                             >
-                              <ArrowDown className="h-3 w-3" />
+                              <ArrowDown className="h-3 w-3" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
@@ -489,9 +494,9 @@ export default function ConditionGroupEditor({
                                 handleRemoveSubRule(item.id, sub.id)
                               }
                               aria-label="Remove sub-rule"
-                              className="rounded p-1 text-[#697776] hover:bg-rose-500/10 hover:text-rose-400 cursor-pointer"
+                              className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--status-loss-bg)] hover:text-[var(--status-loss)] cursor-pointer"
                             >
-                              <Trash2 className="h-3 w-3" />
+                              <Trash2 className="h-3 w-3" aria-hidden="true" />
                             </button>
                           </div>
                         </div>
@@ -518,7 +523,7 @@ export default function ConditionGroupEditor({
             }
           }}
           placeholder={placeholder}
-          className="flex-1 rounded-lg border border-[#1A4040] bg-[#090D0E] px-3 py-2 text-sm text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+          className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
         />
 
         {showIndicatorFields && (
@@ -528,14 +533,14 @@ export default function ConditionGroupEditor({
               value={newTimeframe}
               onChange={(e) => setNewTimeframe(e.target.value)}
               placeholder="TF (e.g. 15m)"
-              className="w-24 rounded-lg border border-[#1A4040] bg-[#090D0E] px-2.5 py-2 text-xs font-mono text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+              className="w-24 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs font-mono text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
             />
             <input
               type="text"
               value={newIndicator}
               onChange={(e) => setNewIndicator(e.target.value)}
               placeholder="Indicator"
-              className="w-28 rounded-lg border border-[#1A4040] bg-[#090D0E] px-2.5 py-2 text-xs text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+              className="w-28 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
             />
           </div>
         )}
@@ -543,10 +548,10 @@ export default function ConditionGroupEditor({
         <button
           type="button"
           onClick={() => setNewRequired((prev) => !prev)}
-          className={`rounded-lg border px-2.5 py-2 text-xs font-mono transition cursor-pointer ${
+          className={`rounded-lg border px-2.5 py-2 text-xs font-mono transition-colors cursor-pointer ${
             newRequired
-              ? 'border-[#EDCB5C]/40 bg-[#EDCB5C]/10 text-[#EDCB5C]'
-              : 'border-[#1A4040] bg-[#090D0E] text-[#697776]'
+              ? 'border-[var(--accent-primary)]/40 bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-muted)]'
           }`}
         >
           {newRequired ? 'Required' : 'Optional'}
@@ -556,9 +561,9 @@ export default function ConditionGroupEditor({
           type="button"
           onClick={handleAddCustom}
           disabled={!newLabel.trim()}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#172222] hover:bg-[#1A4040] border border-[#1A4040] disabled:opacity-40 px-3.5 py-2 text-xs font-semibold text-[#F3F5F4] transition cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[var(--bg-surface)] hover:bg-[var(--bg-secondary)] border border-[var(--border-subtle)] disabled:opacity-40 px-3.5 py-2 text-xs font-semibold text-[var(--text-primary)] transition-colors cursor-pointer"
         >
-          <Plus className="h-3.5 w-3.5 text-[#EDCB5C]" />
+          <Plus className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />
           Add
         </button>
       </div>

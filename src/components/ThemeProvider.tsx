@@ -2,9 +2,9 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
-  useEffect,
-  useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { Moon, Sun } from 'lucide-react';
@@ -20,6 +20,69 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 const STORAGE_KEY = 'ttt-theme';
+const listeners = new Set<() => void>();
+
+function notifyListeners() {
+  listeners.forEach((listener) => listener());
+}
+
+function readStoredTheme(): Theme {
+  if (typeof window === 'undefined') return 'dark';
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    if (saved === 'light' || saved === 'dark') {
+      return saved;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  if (typeof document !== 'undefined') {
+    return document.documentElement.classList.contains('light') ? 'light' : 'dark';
+  }
+  return 'dark';
+}
+
+function applyThemeToDom(next: Theme) {
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    root.classList.remove('dark', 'light');
+    root.classList.add(next);
+    root.style.colorScheme = next;
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+function subscribeTheme(callback: () => void): () => void {
+  listeners.add(callback);
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY) {
+      const next = e.newValue === 'light' ? 'light' : 'dark';
+      applyThemeToDom(next);
+      callback();
+    }
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', handleStorage);
+  }
+  return () => {
+    listeners.delete(callback);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', handleStorage);
+    }
+  };
+}
+
+function getServerTheme(): Theme {
+  return 'dark';
+}
+
+const subscribeNoop = () => () => {};
 
 export function useTheme() {
   const ctx = useContext(ThemeContext);
@@ -30,31 +93,23 @@ export function useTheme() {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    if (typeof window === 'undefined') return 'dark';
-    const saved = window.localStorage.getItem(STORAGE_KEY);
-    return saved === 'light' ? 'light' : 'dark';
-  });
+  const theme = useSyncExternalStore(
+    subscribeTheme,
+    readStoredTheme,
+    getServerTheme
+  );
 
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.remove('dark', 'light');
-    root.classList.add(theme);
-    root.style.colorScheme = theme;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage errors
-    }
-  }, [theme]);
+  const setTheme = useCallback((next: Theme) => {
+    applyThemeToDom(next);
+    notifyListeners();
+  }, []);
 
-  function setTheme(next: Theme) {
-    setThemeState(next);
-  }
-
-  function toggleTheme() {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  }
+  const toggleTheme = useCallback(() => {
+    const current = readStoredTheme();
+    const next: Theme = current === 'dark' ? 'light' : 'dark';
+    applyThemeToDom(next);
+    notifyListeners();
+  }, []);
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>
@@ -65,23 +120,30 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 export function ThemeToggle({ className = '' }: { className?: string }) {
   const { theme, toggleTheme } = useTheme();
+  const isClient = useSyncExternalStore(
+    subscribeNoop,
+    () => true,
+    () => false
+  );
+
+  const activeTheme = isClient ? theme : 'dark';
 
   return (
     <button
       type="button"
       onClick={toggleTheme}
       aria-label={
-        theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
+        activeTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
       }
       title={
-        theme === 'dark' ? 'Switch to Light (White)' : 'Switch to Dark (Black)'
+        activeTheme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme'
       }
-      className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#1A4040] bg-[#111A1A] text-[#EDCB5C] hover:border-[#EDCB5C]/60 transition cursor-pointer ${className}`}
+      className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--accent-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)] transition cursor-pointer ${className}`}
     >
-      {theme === 'dark' ? (
-        <Sun className="h-4 w-4 text-[#F2CE5B]" />
+      {activeTheme === 'dark' ? (
+        <Sun className="h-4 w-4 text-[#EDCB5C]" aria-hidden="true" />
       ) : (
-        <Moon className="h-4 w-4 text-[#143635]" />
+        <Moon className="h-4 w-4 text-[#143635]" aria-hidden="true" />
       )}
     </button>
   );

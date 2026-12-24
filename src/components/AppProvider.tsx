@@ -12,13 +12,14 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react';
-import type { Profile, Strategy, Trade } from '@/types/database';
+import type { Profile, Strategy, Trade, TraderPreferences } from '@/types/journal';
 import { createClient } from '@/lib/supabase/client';
 import {
   fetchProfile,
   fetchStrategies,
   fetchTrades,
 } from '@/lib/db/journal';
+import { useTheme } from '@/components/ThemeProvider';
 import Navbar from '@/components/Navbar';
 import TradeModal from '@/components/TradeModal';
 
@@ -62,7 +63,7 @@ function writeJournalCache(userId: string, state: CachedJournalState): void {
   }
 }
 
-interface AppContextValue {
+export interface AppContextValue {
   userId: string;
   userEmail: string | null;
   profile: Profile | null;
@@ -71,6 +72,8 @@ interface AppContextValue {
   setStrategies: Dispatch<SetStateAction<Strategy[]>>;
   trades: Trade[];
   setTrades: Dispatch<SetStateAction<Trade[]>>;
+  preferences: TraderPreferences;
+  setPreferences: Dispatch<SetStateAction<TraderPreferences>>;
   isRefreshing: boolean;
   refreshData: (force?: boolean) => Promise<void>;
   openNewTradeModal: (preselectedStrategyId?: string | ReactMouseEvent<HTMLElement>) => void;
@@ -94,6 +97,7 @@ interface AppProviderProps {
   initialProfile: Profile | null;
   initialStrategies: Strategy[];
   initialTrades: Trade[];
+  initialPreferences?: TraderPreferences;
   children: ReactNode;
 }
 
@@ -103,18 +107,26 @@ export default function AppProvider({
   initialProfile,
   initialStrategies,
   initialTrades,
+  initialPreferences = {},
   children,
 }: AppProviderProps) {
   const [profile, setProfile] = useState<Profile | null>(initialProfile);
   const [strategies, setStrategies] = useState<Strategy[]>(initialStrategies);
   const [trades, setTrades] = useState<Trade[]>(initialTrades);
+  const [preferences, setPreferences] = useState<TraderPreferences>(
+    initialPreferences ?? {}
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
-  const [preselectedStrategyId, setPreselectedStrategyId] = useState<string | undefined>(undefined);
+  const [preselectedStrategyId, setPreselectedStrategyId] = useState<string | undefined>(
+    undefined
+  );
 
+  const { setTheme } = useTheme();
   const lastFetchedAtRef = useRef<number>(0);
   const refreshingRef = useRef<boolean>(false);
+  const syncedInitialThemeRef = useRef<boolean>(false);
 
   // Record initial server hydration timestamp on mount
   useEffect(() => {
@@ -122,6 +134,22 @@ export default function AppProvider({
       lastFetchedAtRef.current = Date.now();
     }
   }, []);
+
+  // Sync server preference theme only when no explicit local storage override exists
+  useEffect(() => {
+    if (syncedInitialThemeRef.current) return;
+    syncedInitialThemeRef.current = true;
+    const prefTheme = initialPreferences?.theme;
+    if (prefTheme !== 'dark' && prefTheme !== 'light') return;
+    try {
+      const local = window.localStorage.getItem('ttt-theme');
+      if (local !== 'dark' && local !== 'light') {
+        setTheme(prefTheme);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [initialPreferences?.theme, setTheme]);
 
   // Persist client state to sessionStorage whenever data updates
   useEffect(() => {
@@ -181,11 +209,14 @@ export default function AppProvider({
     };
   }, [refreshData]);
 
-  const openNewTradeModal = useCallback((strategyId?: string | ReactMouseEvent<HTMLElement>) => {
-    setEditingTrade(null);
-    setPreselectedStrategyId(typeof strategyId === 'string' ? strategyId : undefined);
-    setModalOpen(true);
-  }, []);
+  const openNewTradeModal = useCallback(
+    (strategyId?: string | ReactMouseEvent<HTMLElement>) => {
+      setEditingTrade(null);
+      setPreselectedStrategyId(typeof strategyId === 'string' ? strategyId : undefined);
+      setModalOpen(true);
+    },
+    []
+  );
 
   const openEditTradeModal = useCallback((trade: Trade) => {
     setEditingTrade(trade);
@@ -210,6 +241,8 @@ export default function AppProvider({
         setStrategies,
         trades,
         setTrades,
+        preferences,
+        setPreferences,
         isRefreshing,
         refreshData,
         openNewTradeModal,
@@ -217,9 +250,9 @@ export default function AppProvider({
         closeTradeModal,
       }}
     >
-      <div className="min-h-screen flex flex-col bg-[#090D0E] text-[#F3F5F4]">
+      <div className="min-h-screen flex flex-col lg:pl-60 bg-[var(--bg-canvas)] text-[var(--text-primary)] overflow-x-hidden">
         <Navbar />
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 min-w-0">
           {children}
         </main>
         {modalOpen && (

@@ -23,6 +23,7 @@ import type {
   StrategyMetadata,
 } from '@/types/journal';
 import ConditionGroupEditor from '@/components/strategies/ConditionGroupEditor';
+import { Button } from '@/components/ui';
 
 interface SimpleChecklistBuilderProps {
   name: string;
@@ -61,6 +62,12 @@ const ENTRY_PRESETS = [
   { label: 'Minimum 1:2 Risk-to-Reward available to next liquidity target', conditionType: 'confirmation' as const },
   { label: 'No opposing HTF supply/demand zone immediately ahead', conditionType: 'price' as const },
 ];
+
+const FIELD_CLASS =
+  'w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none transition-colors';
+
+const LABEL_CLASS =
+  'block text-xs font-medium uppercase tracking-wider text-[var(--text-secondary)] mb-1.5';
 
 export default function SimpleChecklistBuilder({
   name,
@@ -308,15 +315,21 @@ export default function SimpleChecklistBuilder({
               key={s.id}
               type="button"
               onClick={() => setStep(s.id)}
-              className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition cursor-pointer ${
+              aria-current={isCurrent ? 'step' : undefined}
+              className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors cursor-pointer ${
                 isCurrent
-                  ? 'border-[#EDCB5C] bg-[#172222] text-[#EDCB5C]'
+                  ? 'border-[var(--accent-primary)] bg-[var(--bg-elevated)] text-[var(--accent-primary)]'
                   : isDone
-                  ? 'border-[#1A4040] bg-[#111A1A] text-[#F3F5F4]'
-                  : 'border-[#1A4040]/50 bg-[#0E1415] text-[#697776] hover:text-[#A3ADAC]'
+                  ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-secondary)] text-[var(--text-muted)] hover:text-[var(--text-secondary)]'
               }`}
             >
-              {isDone && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />}
+              {isDone && (
+                <CheckCircle2
+                  className="h-3.5 w-3.5 text-[var(--status-profit)] shrink-0"
+                  aria-hidden="true"
+                />
+              )}
               <span className="truncate">{s.short}</span>
             </button>
           );
@@ -324,24 +337,21 @@ export default function SimpleChecklistBuilder({
       </nav>
 
       {/* Step Content Card */}
-      <div className="rounded-2xl border border-[#1A4040]/75 bg-[#111A1A] p-5 sm:p-6 space-y-6">
+      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6 space-y-6">
         {step === 1 && (
           <div className="space-y-5">
             <div>
-              <h2 className="text-base font-semibold text-[#F3F5F4]">
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
                 Step 1: Strategy Overview
               </h2>
-              <p className="text-xs text-[#A3ADAC] mt-0.5">
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                 Define the core identity, market focus, and timeframes for this playbook.
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="md:col-span-2">
-                <label
-                  htmlFor="strat-name"
-                  className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
-                >
+                <label htmlFor="strat-name" className={LABEL_CLASS}>
                   Strategy Name *
                 </label>
                 <input
@@ -351,15 +361,12 @@ export default function SimpleChecklistBuilder({
                   value={name}
                   onChange={(e) => onChangeName(e.target.value)}
                   placeholder="e.g. NY Open Liquidity Sweep"
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className={FIELD_CLASS}
                 />
               </div>
 
               <div className="md:col-span-2">
-                <label
-                  htmlFor="strat-desc"
-                  className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
-                >
+                <label htmlFor="strat-desc" className={LABEL_CLASS}>
                   Description
                 </label>
                 <textarea
@@ -368,15 +375,12 @@ export default function SimpleChecklistBuilder({
                   value={description}
                   onChange={(e) => onChangeDescription(e.target.value)}
                   placeholder="Concise summary of the edge and market conditions..."
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className={FIELD_CLASS}
                 />
               </div>
 
               <div>
-                <label
-                  htmlFor="strat-instrument"
-                  className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
-                >
+                <label htmlFor="strat-instrument" className={LABEL_CLASS}>
                   Instrument
                 </label>
                 <input
@@ -385,22 +389,19 @@ export default function SimpleChecklistBuilder({
                   value={doc.meta.instrument}
                   onChange={(e) => updateMeta({ instrument: e.target.value })}
                   placeholder="e.g. XAUUSD, NIFTY, NQ, EURUSD"
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm font-mono text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className={`${FIELD_CLASS} font-mono`}
                 />
               </div>
 
               <div>
-                <label
-                  htmlFor="strat-market-cat"
-                  className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
-                >
+                <label htmlFor="strat-market-cat" className={LABEL_CLASS}>
                   Market Category
                 </label>
                 <select
                   id="strat-market-cat"
                   value={doc.meta.marketCategory}
                   onChange={(e) => updateMeta({ marketCategory: e.target.value })}
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm text-[#F3F5F4] focus:border-[#EDCB5C] focus:outline-none"
+                  className={FIELD_CLASS}
                 >
                   <option value="Forex">Forex</option>
                   <option value="Indices">Indices / Futures</option>
@@ -412,17 +413,14 @@ export default function SimpleChecklistBuilder({
               </div>
 
               <div>
-                <label
-                  htmlFor="strat-session"
-                  className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
-                >
+                <label htmlFor="strat-session" className={LABEL_CLASS}>
                   Trading Session
                 </label>
                 <select
                   id="strat-session"
                   value={doc.meta.session}
                   onChange={(e) => updateMeta({ session: e.target.value })}
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm text-[#F3F5F4] focus:border-[#EDCB5C] focus:outline-none"
+                  className={FIELD_CLASS}
                 >
                   <option value="New York">New York</option>
                   <option value="London">London</option>
@@ -434,17 +432,14 @@ export default function SimpleChecklistBuilder({
               </div>
 
               <div>
-                <label
-                  htmlFor="strat-cat"
-                  className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
-                >
+                <label htmlFor="strat-cat" className={LABEL_CLASS}>
                   Strategy Category
                 </label>
                 <select
                   id="strat-cat"
                   value={doc.meta.strategyCategory}
                   onChange={(e) => updateMeta({ strategyCategory: e.target.value })}
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm text-[#F3F5F4] focus:border-[#EDCB5C] focus:outline-none"
+                  className={FIELD_CLASS}
                 >
                   <option value="Breakout">Breakout</option>
                   <option value="Pullback / Trend">Pullback / Trend</option>
@@ -456,10 +451,7 @@ export default function SimpleChecklistBuilder({
               </div>
 
               <div>
-                <label
-                  htmlFor="strat-htf"
-                  className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
-                >
+                <label htmlFor="strat-htf" className={LABEL_CLASS}>
                   Higher Timeframe
                 </label>
                 <input
@@ -468,15 +460,12 @@ export default function SimpleChecklistBuilder({
                   value={doc.meta.higherTimeframe}
                   onChange={(e) => updateMeta({ higherTimeframe: e.target.value })}
                   placeholder="e.g. Daily / 4H / 1H"
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm font-mono text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className={`${FIELD_CLASS} font-mono`}
                 />
               </div>
 
               <div>
-                <label
-                  htmlFor="strat-etf"
-                  className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5"
-                >
+                <label htmlFor="strat-etf" className={LABEL_CLASS}>
                   Entry Timeframe
                 </label>
                 <input
@@ -485,7 +474,7 @@ export default function SimpleChecklistBuilder({
                   value={doc.meta.entryTimeframe}
                   onChange={(e) => updateMeta({ entryTimeframe: e.target.value })}
                   placeholder="e.g. 15m / 5m / 1m"
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm font-mono text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className={`${FIELD_CLASS} font-mono`}
                 />
               </div>
             </div>
@@ -495,10 +484,10 @@ export default function SimpleChecklistBuilder({
         {step === 2 && (
           <div className="space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-[#F3F5F4]">
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
                 Step 2: Market Conditions
               </h2>
-              <p className="text-xs text-[#A3ADAC] mt-0.5">
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                 Select preset market filters or add custom AND/OR conditions that must exist before looking for an entry.
               </p>
             </div>
@@ -518,10 +507,10 @@ export default function SimpleChecklistBuilder({
         {step === 3 && (
           <div className="space-y-4">
             <div>
-              <h2 className="text-base font-semibold text-[#F3F5F4]">
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
                 Step 3: Entry Conditions
               </h2>
-              <p className="text-xs text-[#A3ADAC] mt-0.5">
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                 Specify entry confirmations, price triggers, and indicator or timeframe requirements.
               </p>
             </div>
@@ -542,32 +531,28 @@ export default function SimpleChecklistBuilder({
         {step === 4 && (
           <div className="space-y-6">
             <div>
-              <h2 className="text-base font-semibold text-[#F3F5F4]">
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
                 Step 4: Risk &amp; Exit Rules
               </h2>
-              <p className="text-xs text-[#A3ADAC] mt-0.5">
+              <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                 Define hard stop-loss, position sizing, profit targets, and invalidation rules.
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5">
-                  Stop-Loss Rule
-                </label>
+                <label className={LABEL_CLASS}>Stop-Loss Rule</label>
                 <input
                   type="text"
                   value={doc.riskAndExit.stopLossRule}
                   onChange={(e) => updateRisk({ stopLossRule: e.target.value })}
                   placeholder="e.g. Below 15m swing low + 2 ticks buffer"
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className={FIELD_CLASS}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5">
-                  Position Sizing
-                </label>
+                <label className={LABEL_CLASS}>Position Sizing</label>
                 <input
                   type="text"
                   value={doc.riskAndExit.positionSizingRule}
@@ -575,14 +560,12 @@ export default function SimpleChecklistBuilder({
                     updateRisk({ positionSizingRule: e.target.value })
                   }
                   placeholder="e.g. Risk-based lot size from SL distance"
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className={FIELD_CLASS}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5">
-                  Max Risk Per Trade
-                </label>
+                <label className={LABEL_CLASS}>Max Risk Per Trade</label>
                 <input
                   type="text"
                   value={doc.riskAndExit.maxRiskPerTrade}
@@ -590,40 +573,34 @@ export default function SimpleChecklistBuilder({
                     updateRisk({ maxRiskPerTrade: e.target.value })
                   }
                   placeholder="e.g. 1% of account"
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm font-mono text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className={`${FIELD_CLASS} font-mono`}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5">
-                  Max Daily Loss
-                </label>
+                <label className={LABEL_CLASS}>Max Daily Loss</label>
                 <input
                   type="text"
                   value={doc.riskAndExit.maxDailyLoss}
                   onChange={(e) => updateRisk({ maxDailyLoss: e.target.value })}
                   placeholder="e.g. 2R or 2% daily cap"
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm font-mono text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className={`${FIELD_CLASS} font-mono`}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5">
-                  Take-Profit Target
-                </label>
+                <label className={LABEL_CLASS}>Take-Profit Target</label>
                 <input
                   type="text"
                   value={doc.riskAndExit.takeProfitRule}
                   onChange={(e) => updateRisk({ takeProfitRule: e.target.value })}
                   placeholder="e.g. 2.5R or opposing HTF liquidity high"
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className={FIELD_CLASS}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5">
-                  Partial Exits
-                </label>
+                <label className={LABEL_CLASS}>Partial Exits</label>
                 <input
                   type="text"
                   value={doc.riskAndExit.partialExitsRule}
@@ -631,14 +608,12 @@ export default function SimpleChecklistBuilder({
                     updateRisk({ partialExitsRule: e.target.value })
                   }
                   placeholder="e.g. Close 50% at 1.5R, move SL to BE"
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className={FIELD_CLASS}
                 />
               </div>
 
               <div className="md:col-span-2">
-                <label className="block text-xs font-medium uppercase tracking-wider text-[#A3ADAC] mb-1.5">
-                  Trailing Stop
-                </label>
+                <label className={LABEL_CLASS}>Trailing Stop</label>
                 <input
                   type="text"
                   value={doc.riskAndExit.trailingStopRule}
@@ -646,16 +621,19 @@ export default function SimpleChecklistBuilder({
                     updateRisk({ trailingStopRule: e.target.value })
                   }
                   placeholder="e.g. Trail behind 15m higher lows after 1.5R"
-                  className="w-full rounded-xl border border-[#1A4040] bg-[#090D0E] px-3.5 py-2.5 text-sm text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className={FIELD_CLASS}
                 />
               </div>
             </div>
 
             {/* Invalidation Conditions */}
-            <div className="rounded-xl border border-[#1A4040]/75 bg-[#0E1415] p-4 space-y-3">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-3">
               <div className="flex items-center gap-2">
-                <ShieldAlert className="h-4 w-4 text-amber-400" />
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F3F5F4]">
+                <ShieldAlert
+                  className="h-4 w-4 text-[var(--status-warn)]"
+                  aria-hidden="true"
+                />
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
                   Invalidation Conditions
                 </h3>
               </div>
@@ -663,7 +641,7 @@ export default function SimpleChecklistBuilder({
               {doc.riskAndExit.invalidationRules.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="flex items-center gap-2 rounded-lg border border-[#1A4040]/70 bg-[#111A1A] px-3 py-2"
+                  className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2"
                 >
                   <input
                     type="text"
@@ -675,7 +653,7 @@ export default function SimpleChecklistBuilder({
                         ),
                       })
                     }
-                    className="flex-1 bg-transparent text-sm text-[#F3F5F4] focus:outline-none"
+                    className="flex-1 bg-transparent text-sm text-[var(--text-primary)] focus:outline-none"
                   />
                   <button
                     type="button"
@@ -689,9 +667,10 @@ export default function SimpleChecklistBuilder({
                         ),
                       })
                     }
-                    className="p-1 text-[#A3ADAC] hover:text-[#F3F5F4] disabled:opacity-30 cursor-pointer"
+                    aria-label="Move invalidation rule up"
+                    className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
                   >
-                    <ArrowUp className="h-3.5 w-3.5" />
+                    <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -705,9 +684,10 @@ export default function SimpleChecklistBuilder({
                         ),
                       })
                     }
-                    className="p-1 text-[#A3ADAC] hover:text-[#F3F5F4] disabled:opacity-30 cursor-pointer"
+                    aria-label="Move invalidation rule down"
+                    className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
                   >
-                    <ArrowDown className="h-3.5 w-3.5" />
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -718,9 +698,10 @@ export default function SimpleChecklistBuilder({
                         ),
                       })
                     }
-                    className="p-1 text-[#697776] hover:text-rose-400 cursor-pointer"
+                    aria-label="Delete invalidation rule"
+                    className="p-1 text-[var(--text-muted)] hover:text-[var(--status-loss)] cursor-pointer"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </div>
               ))}
@@ -737,30 +718,31 @@ export default function SimpleChecklistBuilder({
                     }
                   }}
                   placeholder="e.g. Setup void if 1H swing low breaks before entry"
-                  className="flex-1 rounded-lg border border-[#1A4040] bg-[#090D0E] px-3 py-2 text-sm text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   onClick={addInvalidationRule}
                   disabled={!newInvalidation.trim()}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#1A4040] bg-[#172222] px-3 py-2 text-xs font-semibold text-[#F3F5F4] disabled:opacity-40 cursor-pointer"
+                  leftIcon={<Plus className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />}
                 >
-                  <Plus className="h-3.5 w-3.5 text-[#EDCB5C]" />
                   Add
-                </button>
+                </Button>
               </div>
             </div>
 
             {/* Additional Custom Risk Rules */}
-            <div className="rounded-xl border border-[#1A4040]/75 bg-[#0E1415] p-4 space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#F3F5F4]">
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-primary)]">
                 Additional Risk / Exit Rules
               </h3>
 
               {doc.riskAndExit.customRules.map((item, idx) => (
                 <div
                   key={item.id}
-                  className="flex items-center gap-2 rounded-lg border border-[#1A4040]/70 bg-[#111A1A] px-3 py-2"
+                  className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2"
                 >
                   <input
                     type="text"
@@ -772,7 +754,7 @@ export default function SimpleChecklistBuilder({
                         ),
                       })
                     }
-                    className="flex-1 bg-transparent text-sm text-[#F3F5F4] focus:outline-none"
+                    className="flex-1 bg-transparent text-sm text-[var(--text-primary)] focus:outline-none"
                   />
                   <button
                     type="button"
@@ -786,9 +768,10 @@ export default function SimpleChecklistBuilder({
                         ),
                       })
                     }
-                    className="p-1 text-[#A3ADAC] hover:text-[#F3F5F4] disabled:opacity-30 cursor-pointer"
+                    aria-label="Move risk rule up"
+                    className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
                   >
-                    <ArrowUp className="h-3.5 w-3.5" />
+                    <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -802,9 +785,10 @@ export default function SimpleChecklistBuilder({
                         ),
                       })
                     }
-                    className="p-1 text-[#A3ADAC] hover:text-[#F3F5F4] disabled:opacity-30 cursor-pointer"
+                    aria-label="Move risk rule down"
+                    className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-30 cursor-pointer"
                   >
-                    <ArrowDown className="h-3.5 w-3.5" />
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
@@ -815,9 +799,10 @@ export default function SimpleChecklistBuilder({
                         ),
                       })
                     }
-                    className="p-1 text-[#697776] hover:text-rose-400 cursor-pointer"
+                    aria-label="Delete risk rule"
+                    className="p-1 text-[var(--text-muted)] hover:text-[var(--status-loss)] cursor-pointer"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 </div>
               ))}
@@ -834,17 +819,18 @@ export default function SimpleChecklistBuilder({
                     }
                   }}
                   placeholder="Add custom risk or exit rule..."
-                  className="flex-1 rounded-lg border border-[#1A4040] bg-[#090D0E] px-3 py-2 text-sm text-[#F3F5F4] placeholder:text-[#697776] focus:border-[#EDCB5C] focus:outline-none"
+                  className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-primary)] focus:outline-none"
                 />
-                <button
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   onClick={addCustomRiskRule}
                   disabled={!newCustomRisk.trim()}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#1A4040] bg-[#172222] px-3 py-2 text-xs font-semibold text-[#F3F5F4] disabled:opacity-40 cursor-pointer"
+                  leftIcon={<Plus className="h-3.5 w-3.5 text-[var(--accent-primary)]" aria-hidden="true" />}
                 >
-                  <Plus className="h-3.5 w-3.5 text-[#EDCB5C]" />
                   Add
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -854,39 +840,41 @@ export default function SimpleChecklistBuilder({
           <div className="space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-[#F3F5F4]">
+                <h2 className="text-base font-semibold text-[var(--text-primary)]">
                   Step 5: Final Trade Checklist
                 </h2>
-                <p className="text-xs text-[#A3ADAC] mt-0.5">
+                <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                   Review your consolidated pre-trade checklist ({consolidatedChecklist.length}{' '}
                   {consolidatedChecklist.length === 1 ? 'rule' : 'rules'}). This exact checklist will appear when logging trades.
                 </p>
               </div>
-              <span className="rounded-lg border border-[#1A4040] bg-[#0E1415] px-3 py-1.5 text-xs font-mono text-[#EDCB5C]">
+              <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-mono text-[var(--accent-primary)]">
                 {doc.meta.instrument || 'Multi-Asset'} · {doc.meta.higherTimeframe || 'HTF'} → {doc.meta.entryTimeframe || 'Entry'}
               </span>
             </div>
 
             {consolidatedChecklist.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-[#1A4040] bg-[#0E1415] p-8 text-center">
-                <p className="text-sm text-[#A3ADAC]">
+              <div className="rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-8 text-center">
+                <p className="text-sm text-[var(--text-secondary)]">
                   No rules configured yet. Go back to Steps 2–4 to add market, entry, or risk rules.
                 </p>
               </div>
             ) : (
               <div className="space-y-2">
                 {consolidatedChecklist.map((rule, idx) => {
-                  const isStructuredRisk = rule.id.startsWith('risk-') && !doc.riskAndExit.customRules.some((r) => r.id === rule.id);
+                  const isStructuredRisk =
+                    rule.id.startsWith('risk-') &&
+                    !doc.riskAndExit.customRules.some((r) => r.id === rule.id);
                   return (
                     <div
                       key={`${rule.id}-${idx}`}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-[#1A4040]/70 bg-[#0E1415] px-4 py-2.5"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-2.5"
                     >
                       <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className="font-mono text-xs text-[#697776] w-6 shrink-0">
+                        <span className="font-mono tabular-nums text-xs text-[var(--text-muted)] w-6 shrink-0">
                           {String(idx + 1).padStart(2, '0')}
                         </span>
-                        <span className="rounded border border-[#1A4040] bg-[#172222] px-2 py-0.5 text-[10px] font-mono uppercase text-[#EDCB5C] shrink-0">
+                        <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-mono uppercase text-[var(--accent-primary)] shrink-0">
                           {rule.category?.replace('_', ' ') ?? rule.kind ?? 'rule'}
                         </span>
                         <input
@@ -894,15 +882,15 @@ export default function SimpleChecklistBuilder({
                           value={rule.label}
                           onChange={(e) => handleStep5EditRule(rule.id, e.target.value)}
                           aria-label={`Checklist rule ${idx + 1}`}
-                          className="flex-1 min-w-0 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm text-[#F3F5F4] focus:border-[#1A4040] focus:bg-[#090D0E] focus:outline-none"
+                          className="flex-1 min-w-0 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm text-[var(--text-primary)] focus:border-[var(--border-subtle)] focus:bg-[var(--bg-canvas)] focus:outline-none"
                         />
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
                         <span
                           className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded ${
                             rule.required !== false
-                              ? 'bg-[#EDCB5C]/10 text-[#EDCB5C]'
-                              : 'bg-[#172222] text-[#697776]'
+                              ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
+                              : 'bg-[var(--bg-surface)] text-[var(--text-muted)]'
                           }`}
                         >
                           {rule.required !== false ? 'Required' : 'Optional'}
@@ -913,17 +901,17 @@ export default function SimpleChecklistBuilder({
                               type="button"
                               onClick={() => handleStep5MoveRule(rule.id, 'up')}
                               aria-label="Move rule up"
-                              className="rounded p-1 text-[#A3ADAC] hover:bg-[#172222] hover:text-[#F3F5F4] cursor-pointer"
+                              className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] cursor-pointer"
                             >
-                              <ArrowUp className="h-3.5 w-3.5" />
+                              <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleStep5MoveRule(rule.id, 'down')}
                               aria-label="Move rule down"
-                              className="rounded p-1 text-[#A3ADAC] hover:bg-[#172222] hover:text-[#F3F5F4] cursor-pointer"
+                              className="rounded p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-surface)] hover:text-[var(--text-primary)] cursor-pointer"
                             >
-                              <ArrowDown className="h-3.5 w-3.5" />
+                              <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                           </>
                         )}
@@ -931,9 +919,9 @@ export default function SimpleChecklistBuilder({
                           type="button"
                           onClick={() => handleStep5RemoveRule(rule.id)}
                           aria-label="Remove rule"
-                          className="rounded p-1 text-[#697776] hover:bg-rose-500/10 hover:text-rose-400 cursor-pointer"
+                          className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--status-loss-bg)] hover:text-[var(--status-loss)] cursor-pointer"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -942,50 +930,52 @@ export default function SimpleChecklistBuilder({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-[#1A4040]/60">
-              <button
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-[var(--border-subtle)]">
+              <Button
                 type="button"
+                variant="secondary"
                 disabled={busy}
                 onClick={onSaveDraft}
-                className="rounded-xl border border-[#1A4040] bg-[#172222] hover:border-[#EDCB5C]/50 disabled:opacity-50 px-4 py-2.5 text-sm font-semibold text-[#F3F5F4] transition cursor-pointer"
               >
                 {busy ? 'Saving...' : 'Save as Draft'}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="primary"
                 disabled={busy}
                 onClick={onSaveActivate}
-                className="rounded-xl bg-[#EDCB5C] hover:bg-[#F29F05] disabled:opacity-50 px-5 py-2.5 text-sm font-semibold text-[#090D0E] transition cursor-pointer"
               >
                 {busy ? 'Saving...' : 'Activate Strategy'}
-              </button>
+              </Button>
             </div>
           </div>
         )}
 
         {/* Step Navigation Footer */}
-        <div className="flex items-center justify-between pt-4 border-t border-[#1A4040]/60">
-          <button
+        <div className="flex items-center justify-between pt-4 border-t border-[var(--border-subtle)]">
+          <Button
             type="button"
+            variant="secondary"
+            size="sm"
             disabled={step === 1}
             onClick={() => setStep((s) => Math.max(1, s - 1))}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1A4040] bg-[#0E1415] hover:bg-[#172222] disabled:opacity-40 px-4 py-2 text-xs font-semibold text-[#A3ADAC] hover:text-[#F3F5F4] transition cursor-pointer"
+            leftIcon={<ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />}
           >
-            <ArrowLeft className="h-3.5 w-3.5" />
             Previous
-          </button>
+          </Button>
 
           {step < 5 ? (
-            <button
+            <Button
               type="button"
+              variant="primary"
+              size="sm"
               onClick={() => setStep((s) => Math.min(5, s + 1))}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#EDCB5C] hover:bg-[#F29F05] px-4 py-2 text-xs font-semibold text-[#090D0E] transition cursor-pointer"
+              rightIcon={<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />}
             >
               Next Step
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
+            </Button>
           ) : (
-            <span className="text-xs text-[#697776]">
+            <span className="text-xs text-[var(--text-muted)]">
               Ready to save or activate
             </span>
           )}

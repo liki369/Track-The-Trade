@@ -1,35 +1,78 @@
 'use client';
 
-import { useState } from 'react';
-import { formatSignedCurrency, type PnlChartPoint } from '@/lib/trading';
-import type { Currency } from '@/types/database';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { formatSignedCurrency } from '@/lib/trading';
+import type { Currency, PnlChartProps } from '@/types/journal';
 
-interface PnlChartProps {
-  points: PnlChartPoint[];
-  currency: Currency;
-  emptyMessage?: string;
+function formatAxisTick(value: number, currency: Currency): string {
+  const symbol = currency === 'INR' ? '₹' : '$';
+  const abs = Math.abs(value);
+  const sign = value < 0 ? '-' : '';
+
+  if (abs >= 1_000_000) {
+    return `${sign}${symbol}${(abs / 1_000_000).toFixed(1)}M`;
+  }
+  if (abs >= 1_000) {
+    const k = abs / 1_000;
+    return `${sign}${symbol}${k >= 10 ? Math.round(k) : k.toFixed(1)}k`;
+  }
+  return `${sign}${symbol}${Math.round(abs)}`;
 }
 
 export default function PnlChart({
   points,
   currency,
+  variant = 'bar-cumulative',
+  height = 256,
   emptyMessage = 'No trades in this period yet.',
 }: PnlChartProps) {
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [containerWidth, setContainerWidth] = useState<number>(760);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const gradientId = useId();
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+
+    const update = () => {
+      const next = Math.round(el.getBoundingClientRect().width);
+      if (next > 0) {
+        setContainerWidth(next);
+      }
+    };
+
+    update();
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const w = Math.round(entry.contentRect.width);
+        if (w > 0) {
+          setContainerWidth(w);
+        }
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   const hasTrades = points.some((p) => p.tradeCount > 0);
-  const width = 920;
-  const height = 260;
-  const padLeft = 64;
-  const padRight = 20;
-  const padTop = 20;
-  const padBottom = 34;
-  const plotWidth = width - padLeft - padRight;
-  const plotHeight = height - padTop - padBottom;
+  const isNarrow = containerWidth < 480;
+  const svgWidth = Math.max(280, containerWidth);
+  const svgHeight = isNarrow ? Math.min(height, 220) : height;
+  const padLeft = isNarrow ? 50 : 64;
+  const padRight = isNarrow ? 12 : 20;
+  const padTop = 18;
+  const padBottom = 30;
+  const plotWidth = Math.max(120, svgWidth - padLeft - padRight);
+  const plotHeight = Math.max(80, svgHeight - padTop - padBottom);
 
-  const allValues = points.flatMap((p) => [p.netPnl, p.cumulativePnl, 0]);
-  const rawMin = Math.min(...allValues);
-  const rawMax = Math.max(...allValues);
+  const valuesForScale =
+    variant === 'cumulative-only'
+      ? points.flatMap((p) => [p.cumulativePnl, 0])
+      : points.flatMap((p) => [p.netPnl, p.cumulativePnl, 0]);
+
+  const rawMin = valuesForScale.length > 0 ? Math.min(...valuesForScale) : 0;
+  const rawMax = valuesForScale.length > 0 ? Math.max(...valuesForScale) : 0;
   const span = Math.max(rawMax - rawMin, 100);
   const yMin = rawMin - span * 0.1;
   const yMax = rawMax + span * 0.1;
@@ -40,109 +83,191 @@ export default function PnlChart({
 
   const zeroY = toY(0);
   const slotWidth = points.length > 0 ? plotWidth / points.length : plotWidth;
-  const barWidth = Math.max(3, Math.min(22, slotWidth * 0.62));
+  const barWidth = Math.max(2.5, Math.min(24, slotWidth * 0.62));
+
+  const getCx = (idx: number) => padLeft + idx * slotWidth + slotWidth / 2;
 
   const linePath = points
     .map((point, idx) => {
-      const cx = padLeft + idx * slotWidth + slotWidth / 2;
+      const cx = getCx(idx);
       const cy = toY(point.cumulativePnl);
       return `${idx === 0 ? 'M' : 'L'} ${cx.toFixed(2)} ${cy.toFixed(2)}`;
     })
     .join(' ');
 
-  const hoveredPoint =
-    hoveredIndex !== null && points[hoveredIndex] ? points[hoveredIndex] : null;
+  const areaPath =
+    points.length > 1
+      ? `${linePath} L ${getCx(points.length - 1).toFixed(2)} ${zeroY.toFixed(
+          2
+        )} L ${getCx(0).toFixed(2)} ${zeroY.toFixed(2)} Z`
+      : '';
 
-  const tickCount = 4;
+  const clampedIndex =
+    activeIndex !== null && activeIndex >= 0 && activeIndex < points.length
+      ? activeIndex
+      : null;
+  const activePoint = clampedIndex !== null ? points[clampedIndex] : null;
+
+  const tickCount = isNarrow ? 3 : 4;
   const yTicks = Array.from({ length: tickCount + 1 }, (_, idx) => {
     const val = yMin + (idx / tickCount) * yRange;
     return { val, y: toY(val) };
   });
 
-  const labelStep = Math.max(1, Math.ceil(points.length / 7));
+  // Thin x-axis ticks gracefully based on available width so labels never collide
+  const maxXLabels = isNarrow ? 3 : svgWidth < 680 ? 5 : 8;
+  const labelStep = Math.max(1, Math.ceil(points.length / maxXLabels));
+
+  function handleKeyDown(e: KeyboardEvent<SVGSVGElement>) {
+    if (points.length === 0) return;
+
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setActiveIndex((prev) =>
+        prev === null ? 0 : Math.min(points.length - 1, prev + 1)
+      );
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setActiveIndex((prev) =>
+        prev === null ? points.length - 1 : Math.max(0, prev - 1)
+      );
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      setActiveIndex(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      setActiveIndex(points.length - 1);
+    } else if (e.key === 'Escape') {
+      setActiveIndex(null);
+    }
+  }
 
   return (
-    <div className="relative w-full">
+    <div ref={containerRef} className="relative w-full min-w-0">
       {!hasTrades ? (
-        <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-slate-800 bg-slate-950/50 text-sm text-slate-400">
+        <div
+          className="flex items-center justify-center rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-elevated)]/50 px-4 text-center text-sm text-[var(--text-secondary)]"
+          style={{ height: `${svgHeight}px` }}
+        >
           {emptyMessage}
         </div>
       ) : (
         <>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-            <div className="flex items-center gap-4">
+          {/* Legend + Live Point Inspection Strip */}
+          <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between text-xs text-[var(--text-secondary)]">
+            <div className="flex flex-wrap items-center gap-3.5">
+              {variant === 'bar-cumulative' && (
+                <>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="h-2.5 w-2.5 rounded-xs bg-[var(--status-profit)]"
+                      aria-hidden="true"
+                    />
+                    Profit
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="h-2.5 w-2.5 rounded-xs bg-[var(--status-loss)]"
+                      aria-hidden="true"
+                    />
+                    Loss
+                  </span>
+                </>
+              )}
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" />
-                Profit Period
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-sm bg-rose-500" />
-                Loss Period
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="h-0.5 w-4 bg-cyan-400" />
+                <span
+                  className="h-0.5 w-4 rounded-full bg-[var(--accent-primary)]"
+                  aria-hidden="true"
+                />
                 Cumulative P&amp;L
               </span>
             </div>
 
-            {hoveredPoint ? (
-              <div className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-950 px-3 py-1 font-mono text-xs">
-                <span className="text-slate-300">{hoveredPoint.label}</span>
-                <span
-                  className={
-                    hoveredPoint.netPnl > 0
-                      ? 'text-emerald-400'
-                      : hoveredPoint.netPnl < 0
-                      ? 'text-rose-400'
-                      : 'text-slate-300'
-                  }
-                >
-                  Net: {formatSignedCurrency(hoveredPoint.netPnl, currency)}
+            <div
+              aria-live="polite"
+              className="min-h-[28px] flex items-center"
+            >
+              {activePoint ? (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-1 font-mono tabular-nums text-xs">
+                  <span className="font-semibold text-[var(--text-primary)]">
+                    {activePoint.label}
+                  </span>
+                  {variant === 'bar-cumulative' && (
+                    <span
+                      className={
+                        activePoint.netPnl > 0
+                          ? 'text-[var(--status-profit)]'
+                          : activePoint.netPnl < 0
+                          ? 'text-[var(--status-loss)]'
+                          : 'text-[var(--text-secondary)]'
+                      }
+                    >
+                      Period: {formatSignedCurrency(activePoint.netPnl, currency)}
+                    </span>
+                  )}
+                  <span className="text-[var(--accent-primary)] font-semibold">
+                    Cum: {formatSignedCurrency(activePoint.cumulativePnl, currency)}
+                  </span>
+                  <span className="text-[var(--text-muted)]">
+                    ({activePoint.tradeCount}{' '}
+                    {activePoint.tradeCount === 1 ? 'trade' : 'trades'})
+                  </span>
+                </div>
+              ) : (
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  Hover, tap, or use ←/→ keys to inspect points
                 </span>
-                <span className="text-cyan-300">
-                  Cum: {formatSignedCurrency(hoveredPoint.cumulativePnl, currency)}
-                </span>
-                <span className="text-slate-500">
-                  ({hoveredPoint.tradeCount}{' '}
-                  {hoveredPoint.tradeCount === 1 ? 'trade' : 'trades'})
-                </span>
-              </div>
-            ) : (
-              <span className="text-slate-500">
-                Hover bars to inspect period P&amp;L
-              </span>
-            )}
+              )}
+            </div>
           </div>
 
-          <div className="w-full overflow-x-auto">
+          <div className="w-full overflow-hidden">
             <svg
-              viewBox={`0 0 ${width} ${height}`}
-              className="h-64 w-full min-w-[540px] select-none"
+              viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+              className="w-full h-auto select-none rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2"
+              tabIndex={0}
               role="img"
-              aria-label="Profit and loss visualization chart"
-              onMouseLeave={() => setHoveredIndex(null)}
+              aria-label="Profit and loss equity curve chart. Use left and right arrow keys to inspect individual periods."
+              onKeyDown={handleKeyDown}
+              onMouseLeave={() => setActiveIndex(null)}
             >
+              <defs>
+                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                  <stop
+                    offset="0%"
+                    stopColor="var(--accent-primary)"
+                    stopOpacity="0.24"
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--accent-primary)"
+                    stopOpacity="0.02"
+                  />
+                </linearGradient>
+              </defs>
+
               {/* Horizontal grid lines */}
               {yTicks.map((tick, idx) => (
                 <g key={idx}>
                   <line
                     x1={padLeft}
                     y1={tick.y}
-                    x2={width - padRight}
+                    x2={svgWidth - padRight}
                     y2={tick.y}
-                    stroke="#1e293b"
+                    stroke="var(--border-subtle)"
+                    strokeOpacity="0.7"
                     strokeDasharray="3 4"
                     strokeWidth="1"
                   />
                   <text
                     x={padLeft - 8}
-                    y={tick.y + 4}
+                    y={tick.y + 3.5}
                     textAnchor="end"
-                    fill="#64748b"
-                    fontSize="10"
-                    fontFamily="monospace"
+                    fill="var(--text-muted)"
+                    fontSize={isNarrow ? '9.5' : '10.5'}
+                    fontFamily="var(--font-geist-mono), monospace"
                   >
-                    {Math.round(tick.val)}
+                    {formatAxisTick(tick.val, currency)}
                   </text>
                 </g>
               ))}
@@ -151,41 +276,60 @@ export default function PnlChart({
               <line
                 x1={padLeft}
                 y1={zeroY}
-                x2={width - padRight}
+                x2={svgWidth - padRight}
                 y2={zeroY}
-                stroke="#475569"
+                stroke="var(--border-strong)"
                 strokeWidth="1.2"
               />
 
-              {/* Bars */}
+              {/* Area fill for cumulative-only variant */}
+              {variant === 'cumulative-only' && areaPath && (
+                <path d={areaPath} fill={`url(#${gradientId})`} />
+              )}
+
+              {/* Bars & Interactive Slices */}
               {points.map((point, idx) => {
-                const cx = padLeft + idx * slotWidth + slotWidth / 2;
+                const cx = getCx(idx);
                 const valY = toY(point.netPnl);
                 const rectY = Math.min(valY, zeroY);
                 const rectHeight = Math.max(
                   point.tradeCount > 0 ? 3 : 0,
                   Math.abs(valY - zeroY)
                 );
-                const isHovered = hoveredIndex === idx;
+                const isActive = clampedIndex === idx;
                 const fill =
-                  point.netPnl >= 0 ? '#10b981' : '#f43f5e';
+                  point.netPnl >= 0
+                    ? 'var(--status-profit)'
+                    : 'var(--status-loss)';
+
+                const showTickLabel =
+                  idx % labelStep === 0 ||
+                  (points.length > 1 &&
+                    idx === points.length - 1 &&
+                    idx % labelStep >= Math.ceil(labelStep * 0.6));
 
                 return (
                   <g
                     key={point.key}
-                    onMouseEnter={() => setHoveredIndex(idx)}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onClick={() =>
+                      setActiveIndex((prev) => (prev === idx ? null : idx))
+                    }
                     className="cursor-pointer"
                   >
-                    {/* Invisible hover hit area */}
+                    {/* Hit target */}
                     <rect
                       x={padLeft + idx * slotWidth}
                       y={padTop}
                       width={slotWidth}
                       height={plotHeight}
-                      fill={isHovered ? 'rgba(148,163,184,0.06)' : 'transparent'}
+                      fill={
+                        isActive ? 'var(--bg-elevated)' : 'transparent'
+                      }
+                      fillOpacity={isActive ? 0.55 : 0}
                     />
 
-                    {point.tradeCount > 0 && (
+                    {variant === 'bar-cumulative' && point.tradeCount > 0 && (
                       <rect
                         x={cx - barWidth / 2}
                         y={rectY}
@@ -193,18 +337,24 @@ export default function PnlChart({
                         height={rectHeight}
                         rx={2}
                         fill={fill}
-                        fillOpacity={isHovered ? 1 : 0.78}
+                        fillOpacity={isActive ? 1 : 0.78}
                       />
                     )}
 
-                    {idx % labelStep === 0 && (
+                    {showTickLabel && (
                       <text
                         x={cx}
-                        y={height - 10}
-                        textAnchor="middle"
-                        fill="#64748b"
-                        fontSize="10"
-                        fontFamily="monospace"
+                        y={svgHeight - 8}
+                        textAnchor={
+                          idx === 0
+                            ? 'start'
+                            : idx === points.length - 1
+                            ? 'end'
+                            : 'middle'
+                        }
+                        fill="var(--text-muted)"
+                        fontSize={isNarrow ? '9.5' : '10.5'}
+                        fontFamily="var(--font-geist-mono), monospace"
                       >
                         {point.label}
                       </text>
@@ -218,23 +368,34 @@ export default function PnlChart({
                 <path
                   d={linePath}
                   fill="none"
-                  stroke="#22d3ee"
-                  strokeWidth="2"
+                  stroke="var(--accent-primary)"
+                  strokeWidth="2.25"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
               )}
 
-              {/* Hovered point marker */}
-              {hoveredIndex !== null && points[hoveredIndex] && (
-                <circle
-                  cx={padLeft + hoveredIndex * slotWidth + slotWidth / 2}
-                  cy={toY(points[hoveredIndex].cumulativePnl)}
-                  r={4.5}
-                  fill="#22d3ee"
-                  stroke="#020617"
-                  strokeWidth="2"
-                />
+              {/* Active crosshair + marker */}
+              {clampedIndex !== null && points[clampedIndex] && (
+                <g pointerEvents="none">
+                  <line
+                    x1={getCx(clampedIndex)}
+                    y1={padTop}
+                    x2={getCx(clampedIndex)}
+                    y2={padTop + plotHeight}
+                    stroke="var(--border-strong)"
+                    strokeDasharray="3 3"
+                    strokeWidth="1"
+                  />
+                  <circle
+                    cx={getCx(clampedIndex)}
+                    cy={toY(points[clampedIndex].cumulativePnl)}
+                    r={4.5}
+                    fill="var(--accent-primary)"
+                    stroke="var(--bg-surface)"
+                    strokeWidth="2"
+                  />
+                </g>
               )}
             </svg>
           </div>

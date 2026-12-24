@@ -203,3 +203,161 @@ export interface SaveTradeInput {
   notes: string | null;
   traded_at: string;
 }
+
+export type DateTimezone = 'utc' | 'local';
+
+export type ChartTimeframe = 'day' | 'week' | 'month';
+
+export interface TraderPreferences {
+  theme?: 'dark' | 'light';
+  defaultRiskPct?: number;
+  preferredSession?: string;
+  defaultTimeframe?: ChartTimeframe;
+}
+
+export interface TradeFilterOptions {
+  result: 'ALL' | TradeResult;
+  strategyId: string; // 'ALL' or strategy UUID
+  discipline: 'ALL' | 'FOLLOWED' | 'BROKEN';
+  direction?: 'ALL' | TradeDirection;
+  symbol?: string; // 'ALL' or exact symbol (case-insensitive)
+  search?: string; // matches symbol, strategy_name_snapshot, notes
+  startDate?: string; // 'YYYY-MM-DD' inclusive
+  endDate?: string; // 'YYYY-MM-DD' inclusive
+  timezone?: DateTimezone;
+}
+
+export type TradeSortField =
+  | 'traded_at'
+  | 'symbol'
+  | 'strategy'
+  | 'direction'
+  | 'result'
+  | 'pnl_amount'
+  | 'adherence_score';
+
+export type SortDirection = 'asc' | 'desc';
+
+export interface PositionPnlInput {
+  direction: TradeDirection;
+  entryPrice: number;
+  exitPrice: number;
+  positionSize: number;
+  fees?: number;
+}
+
+export interface PositionPnlResult {
+  grossPnl: number;
+  fees: number;
+  netPnl: number;
+  inferredResult: TradeResult;
+}
+
+export interface RiskRewardInput {
+  direction: TradeDirection;
+  entryPrice: number;
+  exitPrice: number;
+  stopLoss?: number | null;
+  takeProfit?: number | null;
+}
+
+export interface RiskRewardResult {
+  plannedRR: number | null;
+  realizedRR: number | null;
+}
+
+export interface TradeKpis {
+  netPnl: number;
+  totalTrades: number;
+  winCount: number;
+  lossCount: number;
+  breakevenCount: number;
+  winRate: number;
+  avgAdherence: number;
+  disciplinedTradesCount: number;
+  disciplinedWinRate: number | null;
+}
+
+export interface BreakdownPerformanceRow {
+  key: string;
+  label: string;
+  trades: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  netPnl: number;
+  avgAdherence: number;
+}
+
+export interface DirectionPerformance {
+  long: BreakdownPerformanceRow;
+  short: BreakdownPerformanceRow;
+}
+
+export interface UnifiedTradeSummary extends TradeKpis {
+  grossProfit: number;
+  grossLoss: number;
+  profitFactor: number | null;
+  isZeroLossProfit: boolean;
+  maxDrawdown: number;
+  avgWin: number | null;
+  avgLoss: number | null;
+  avgRiskReward: number | null;
+  expectancy: number | null;
+  directionPerformance: DirectionPerformance;
+}
+
+export interface AdherenceComparison {
+  adherentCount: number;
+  adherentNetPnl: number;
+  adherentWinRate: number | null;
+  adherentAvgPnl: number | null;
+  nonAdherentCount: number;
+  nonAdherentNetPnl: number;
+  nonAdherentWinRate: number | null;
+  nonAdherentAvgPnl: number | null;
+}
+
+export interface ViolatedRuleStat {
+  label: string;
+  kind?: StrategyNodeKind;
+  count: number;
+}
+
+export interface AdvancedAnalytics {
+  grossProfit: number;
+  grossLoss: number;
+  profitFactor: number | null;
+  isZeroLossProfit: boolean;
+  maxDrawdown: number;
+  avgWin: number | null;
+  avgLoss: number | null;
+  avgRiskReward: number | null;
+  expectancy: number | null;
+  directionPerformance: DirectionPerformance;
+  strategyPerformance: BreakdownPerformanceRow[];
+  instrumentPerformance: BreakdownPerformanceRow[];
+  adherenceComparison: AdherenceComparison;
+  mostViolatedRules: ViolatedRuleStat[];
+}
+
+export interface PnlChartPoint {
+  key: string;
+  label: string;
+  netPnl: number;
+  cumulativePnl: number;
+  tradeCount: number;
+}
+
+export interface DailyPnlPoint extends PnlChartPoint {
+  status: 'profit' | 'loss' | 'breakeven' | 'none';
+}
+
+export interface PnlChartProps {
+  points: PnlChartPoint[];
+  currency: Currency;
+  variant?: 'bar-cumulative' | 'cumulative-only';
+  height?: number;
+  emptyMessage?: string;
+}
+

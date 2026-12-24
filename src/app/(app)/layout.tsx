@@ -6,7 +6,7 @@ import {
   fetchTrades,
 } from '@/lib/db/journal';
 import AppProvider from '@/components/AppProvider';
-import type { Profile, Strategy, Trade } from '@/types/journal';
+import type { Profile, Strategy, Trade, TraderPreferences } from '@/types/journal';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,6 +41,8 @@ export default async function AuthenticatedLayout({
   };
 
   const initialProfile = fetchedProfile ?? fallbackProfile;
+  const initialPreferences =
+    (user.user_metadata?.preferences as TraderPreferences | undefined) ?? {};
 
   return (
     <AppProvider
@@ -49,6 +51,7 @@ export default async function AuthenticatedLayout({
       initialProfile={initialProfile}
       initialStrategies={initialStrategies}
       initialTrades={initialTrades}
+      initialPreferences={initialPreferences}
     >
       {children}
     </AppProvider>

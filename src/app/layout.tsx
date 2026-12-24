@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { DM_Mono, Geist, Geist_Mono, Manrope } from 'next/font/google';
 import { ThemeProvider } from '@/components/ThemeProvider';
+import { ToastProvider } from '@/components/ui';
 import './globals.css';
 
 const geistSans = Geist({
@@ -26,13 +27,15 @@ const dmMono = DM_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Track the Trade | Trading Journal & Strategy Adherence',
+  title: 'Track The Trade | Trading Journal & Strategy Adherence',
   description:
     'Build your rules, audit each trade, and see when your process—not the market—cost you.',
   icons: {
     icon: '/logo.png',
   },
 };
+
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('ttt-theme');var theme=t==='light'?'light':'dark';var r=document.documentElement;r.classList.remove('dark','light');r.classList.add(theme);r.style.colorScheme=theme;}catch(e){}})();`;
 
 export default function RootLayout({
   children,
@@ -45,8 +48,13 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${manrope.variable} ${dmMono.variable} dark h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col selection:bg-amber-500/30 selection:text-amber-200">
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <ToastProvider>{children}</ToastProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -18,6 +18,7 @@ import {
 import { computeAdherenceScore } from '@/lib/trading';
 import { parseStrategyRules } from '@/lib/strategyAdapter';
 import type { Strategy } from '@/types/journal';
+import { Button, StatusBadge } from '@/components/ui';
 
 interface FlowChecklistTreeProps {
   strategy: Strategy;
@@ -75,15 +76,15 @@ export default function FlowChecklistTree({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900 overflow-hidden">
+    <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
       {/* Header Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
         <div>
-          <h2 className="text-base font-semibold text-slate-100">
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">
             Decision Tree Checklist
           </h2>
-          <p className="text-xs text-slate-400">
-            Click any rule node in the flow to mark whether it was followed or skipped due to market formation and trends.
+          <p className="text-xs text-[var(--text-secondary)]">
+            Click any rule node in the flow to mark whether it was followed or skipped.
           </p>
         </div>
 
@@ -92,88 +93,91 @@ export default function FlowChecklistTree({
           <div
             role="group"
             aria-label="Flowchart orientation"
-            className="inline-flex rounded-xl border border-slate-800 bg-slate-950 p-1"
+            className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1"
           >
             <button
               type="button"
+              aria-pressed={orientation === 'horizontal'}
               onClick={() => setOrientation('horizontal')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 orientation === 'horizontal'
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'text-slate-400 hover:text-slate-100'
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <ArrowLeftRight className="h-3.5 w-3.5" />
+              <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
               Horizontal
             </button>
             <button
               type="button"
+              aria-pressed={orientation === 'vertical'}
               onClick={() => setOrientation('vertical')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 orientation === 'vertical'
-                  ? 'bg-emerald-500 text-slate-950'
-                  : 'text-slate-400 hover:text-slate-100'
+                  ? 'bg-[var(--accent-primary)] text-[var(--accent-primary-fg)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <ArrowDownUp className="h-3.5 w-3.5" />
+              <ArrowDownUp className="h-3.5 w-3.5" aria-hidden="true" />
               Vertical
             </button>
           </div>
 
           {trackableNodes.length > 0 && (
-            <div className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-950 px-3 py-1.5">
+            <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-1.5">
               <button
                 type="button"
                 onClick={checkAll}
-                className="text-xs font-medium text-emerald-400 hover:text-emerald-300 cursor-pointer"
+                className="text-xs font-medium text-[var(--accent-primary)] hover:text-[var(--accent-primary-hover)] cursor-pointer"
               >
                 All
               </button>
-              <span className="text-slate-700">|</span>
+              <span className="text-[var(--border-strong)]">|</span>
               <button
                 type="button"
                 onClick={resetAll}
-                className="text-xs font-medium text-slate-400 hover:text-slate-200 cursor-pointer"
+                className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
               >
                 Reset
               </button>
-              <span
-                className={`ml-1 rounded-md px-2 py-0.5 text-xs font-mono font-semibold ${
+              <StatusBadge
+                tone={
                   adherenceScore === 100
-                    ? 'bg-emerald-500/15 text-emerald-400'
+                    ? 'profit'
                     : adherenceScore >= 50
-                    ? 'bg-amber-500/15 text-amber-300'
-                    : 'bg-rose-500/15 text-rose-400'
-                }`}
+                    ? 'warn'
+                    : 'loss'
+                }
+                className="font-mono tabular-nums"
               >
                 {followedCount}/{trackableNodes.length} ({adherenceScore}%)
-              </span>
+              </StatusBadge>
             </div>
           )}
 
-          <button
-            type="button"
+          <Button
+            variant="primary"
+            size="sm"
             onClick={onLogTrade}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 px-3.5 py-2 text-xs font-semibold text-slate-950 transition cursor-pointer"
+            leftIcon={<Plus className="h-3.5 w-3.5 stroke-[2.5]" aria-hidden="true" />}
           >
-            <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
             Log Trade
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Flowchart Tree Plane */}
       {layout.nodes.length === 0 ? (
-        <div className="p-10 text-center text-sm text-slate-400">
-          This strategy has no flowchart nodes yet. Open it in the Studio to add rules.
+        <div className="p-10 text-center text-sm text-[var(--text-secondary)]">
+          This strategy has no flowchart nodes yet. Edit it to add rules.
         </div>
       ) : (
         <div
-          className="relative w-full overflow-auto bg-slate-950 p-4"
+          className="relative w-full overflow-auto bg-[var(--bg-canvas)] p-4"
           style={{
             backgroundImage: `
-              linear-gradient(to right, rgba(148, 163, 184, 0.05) 1px, transparent 1px),
-              linear-gradient(to bottom, rgba(148, 163, 184, 0.05) 1px, transparent 1px)
+              linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+              linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px)
             `,
             backgroundSize: '32px 32px',
           }}
@@ -207,8 +211,8 @@ export default function FlowChecklistTree({
                     d={d}
                     fill="none"
                     stroke={meta.stroke}
-                    strokeWidth="6"
-                    strokeOpacity="0.75"
+                    strokeWidth="5"
+                    strokeOpacity="0.7"
                     strokeLinecap="round"
                   />
                 );
@@ -232,17 +236,17 @@ export default function FlowChecklistTree({
                       width: TREE_CARD_WIDTH,
                       height: TREE_CARD_HEIGHT,
                     }}
-                    className={`absolute rounded-xl border bg-slate-900/95 p-3.5 shadow-lg flex flex-col justify-between ${meta.border}`}
+                    className={`absolute rounded-xl border bg-[var(--bg-surface)] p-3.5 shadow-md flex flex-col justify-between ${meta.border}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
                         className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase ${meta.badge}`}
                       >
-                        <Icon className="h-3 w-3" />
+                        <Icon className="h-3 w-3" aria-hidden="true" />
                         {meta.label}
                       </span>
                     </div>
-                    <p className="mt-2 text-xs text-slate-300 whitespace-pre-wrap break-words line-clamp-4 leading-relaxed">
+                    <p className="mt-2 text-xs text-[var(--text-secondary)] whitespace-pre-wrap break-words line-clamp-4 leading-relaxed">
                       {rule.label}
                     </p>
                   </div>
@@ -254,43 +258,52 @@ export default function FlowChecklistTree({
                   key={rule.id}
                   type="button"
                   onClick={() => toggleNode(rule.id)}
+                  aria-pressed={isChecked}
                   style={{
                     left: x,
                     top: y,
                     width: TREE_CARD_WIDTH,
                     height: TREE_CARD_HEIGHT,
                   }}
-                  className={`absolute rounded-xl border p-3.5 text-left shadow-xl transition cursor-pointer flex flex-col justify-between ${
+                  className={`absolute rounded-xl border p-3.5 text-left shadow-md transition-colors cursor-pointer flex flex-col justify-between ${
                     isChecked
-                      ? 'border-emerald-400 bg-emerald-950/50 ring-2 ring-emerald-500/30'
-                      : `${meta.border} bg-slate-900/95 hover:bg-slate-900`
+                      ? 'border-[var(--status-profit)] bg-[var(--status-profit-bg)] ring-2 ring-[var(--status-profit)]/30'
+                      : `${meta.border} bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)]`
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span
                       className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold font-mono uppercase ${meta.badge}`}
                     >
-                      <Icon className="h-3 w-3" />
+                      <Icon className="h-3 w-3" aria-hidden="true" />
                       {meta.label}
                     </span>
 
                     <div className="flex items-center gap-1.5">
                       <span
                         className={`font-mono text-[10px] uppercase ${
-                          isChecked ? 'text-emerald-400' : 'text-slate-400'
+                          isChecked
+                            ? 'text-[var(--status-profit)]'
+                            : 'text-[var(--text-muted)]'
                         }`}
                       >
                         {isChecked ? 'Followed' : 'Skipped'}
                       </span>
                       {isChecked ? (
-                        <CheckSquare className="h-4 w-4 text-emerald-400" />
+                        <CheckSquare
+                          className="h-4 w-4 text-[var(--status-profit)]"
+                          aria-hidden="true"
+                        />
                       ) : (
-                        <Square className="h-4 w-4 text-slate-500" />
+                        <Square
+                          className="h-4 w-4 text-[var(--text-muted)]"
+                          aria-hidden="true"
+                        />
                       )}
                     </div>
                   </div>
 
-                  <p className="mt-2 text-xs font-medium text-slate-100 whitespace-pre-wrap break-words line-clamp-4 leading-relaxed">
+                  <p className="mt-2 text-xs font-medium text-[var(--text-primary)] whitespace-pre-wrap break-words line-clamp-4 leading-relaxed">
                     {rule.label}
                   </p>
                 </button>

@@ -8,16 +8,26 @@ import {
   buildPnlChartBuckets,
   buildTradedDaysData,
   buildTradeExportRows,
+  buildWeeklyAndMonthlyBuckets,
+  checkResultPnlMismatch,
   computeAdherenceScore,
+  computeAdvancedAnalytics,
+  computePositionPnl,
+  computeRiskRewardRatio,
   computeTradeKpis,
+  computeUnifiedTradeSummary,
   filterTrades,
+  filterTradesByTimeframe,
   formatCurrency,
   formatSignedCurrency,
   getInitials,
   getSafeRedirectPath,
   getTradeExportFilename,
   moveStrategyRule,
+  sortTrades,
   sortTradesByDateDesc,
+  summarizeDailyPoints,
+  toDateKey,
   validateAvatarFile,
 } from './trading.ts';
 import type { Trade } from '../types/database.ts';
@@ -533,5 +543,578 @@ describe('computeAdherenceScore & applyRuleAuditChange (optional & linked sub-ru
     const afterTwo = applyRuleAuditChange(afterOne, 'sub-b', 'followed');
     assert.equal(afterTwo.find((r) => r.id === 'main-2')?.followed, true);
     assert.equal(computeAdherenceScore(afterTwo), 100);
+  });
+});
+
+describe('computePositionPnl & checkResultPnlMismatch', () => {
+  it('computes Long and Short gross P&L, fees, net P&L, and inferred result', () => {
+    const longWin = computePositionPnl({
+      direction: 'Long',
+      entryPrice: 100,
+      exitPrice: 112.5,
+      positionSize: 4,
+      fees: 5,
+    });
+    assert.deepEqual(longWin, {
+      grossPnl: 50,
+      fees: 5,
+      netPnl: 45,
+      inferredResult: 'Win',
+    });
+
+    const shortWin = computePositionPnl({
+      direction: 'Short',
+      entryPrice: 200,
+      exitPrice: 185,
+      positionSize: 2,
+      fees: 4,
+    });
+    assert.deepEqual(shortWin, {
+      grossPnl: 30,
+      fees: 4,
+      netPnl: 26,
+      inferredResult: 'Win',
+    });
+
+    const longLoss = computePositionPnl({
+      direction: 'Long',
+      entryPrice: 100,
+      exitPrice: 95,
+      positionSize: 3,
+      fees: 2.5,
+    });
+    assert.deepEqual(longLoss, {
+      grossPnl: -15,
+      fees: 2.5,
+      netPnl: -17.5,
+      inferredResult: 'Loss',
+    });
+
+    const shortLoss = computePositionPnl({
+      direction: 'Short',
+      entryPrice: 100,
+      exitPrice: 108,
+      positionSize: 2,
+      fees: 0,
+    });
+    assert.deepEqual(shortLoss, {
+      grossPnl: -16,
+      fees: 0,
+      netPnl: -16,
+      inferredResult: 'Loss',
+    });
+
+    const feeBreakeven = computePositionPnl({
+      direction: 'Long',
+      entryPrice: 100,
+      exitPrice: 101,
+      positionSize: 5,
+      fees: 5,
+    });
+    assert.deepEqual(feeBreakeven, {
+      grossPnl: 5,
+      fees: 5,
+      netPnl: 0,
+      inferredResult: 'Breakeven',
+    });
+  });
+
+  it('safely handles negative/non-finite fees and invalid position sizes', () => {
+    const negFee = computePositionPnl({
+      direction: 'Long',
+      entryPrice: 50,
+      exitPrice: 60,
+      positionSize: 2,
+      fees: -10,
+    });
+    assert.equal(negFee.fees, 0);
+    assert.equal(negFee.netPnl, 20);
+
+    const badSize = computePositionPnl({
+      direction: 'Long',
+      entryPrice: 50,
+      exitPrice: 60,
+      positionSize: 0,
+      fees: 5,
+    });
+    assert.deepEqual(badSize, {
+      grossPnl: 0,
+      fees: 0,
+      netPnl: 0,
+      inferredResult: 'Breakeven',
+    });
+
+    const nanPrice = computePositionPnl({
+      direction: 'Short',
+      entryPrice: Number.NaN,
+      exitPrice: 60,
+      positionSize: 2,
+    });
+    assert.deepEqual(nanPrice, {
+      grossPnl: 0,
+      fees: 0,
+      netPnl: 0,
+      inferredResult: 'Breakeven',
+    });
+  });
+
+  it('detects result vs P&L mismatches', () => {
+    assert.equal(checkResultPnlMismatch('Win', 100), null);
+    assert.equal(checkResultPnlMismatch('Loss', -50), null);
+    assert.equal(checkResultPnlMismatch('Breakeven', 0), null);
+    assert.ok(checkResultPnlMismatch('Win', 0));
+    assert.ok(checkResultPnlMismatch('Win', -10));
+    assert.ok(checkResultPnlMismatch('Loss', 0));
+    assert.ok(checkResultPnlMismatch('Loss', 25));
+    assert.ok(checkResultPnlMismatch('Breakeven', 1));
+    assert.ok(checkResultPnlMismatch('Win', Number.NaN));
+  });
+});
+
+describe('computeRiskRewardRatio', () => {
+  it('computes planned and realized R:R for Long and Short trades', () => {
+    const longRR = computeRiskRewardRatio({
+      direction: 'Long',
+      entryPrice: 100,
+      exitPrice: 110,
+      stopLoss: 95,
+      takeProfit: 115,
+    });
+    assert.deepEqual(longRR, { plannedRR: 3, realizedRR: 2 });
+
+    const shortRR = computeRiskRewardRatio({
+      direction: 'Short',
+      entryPrice: 200,
+      exitPrice: 185,
+      stopLoss: 210,
+      takeProfit: 180,
+    });
+    assert.deepEqual(shortRR, { plannedRR: 2, realizedRR: 1.5 });
+
+    const stoppedShort = computeRiskRewardRatio({
+      direction: 'Short',
+      entryPrice: 200,
+      exitPrice: 210,
+      stopLoss: 210,
+    });
+    assert.deepEqual(stoppedShort, { plannedRR: null, realizedRR: -1 });
+  });
+
+  it('returns null safely when stop-loss is missing, zero distance, or wrong side', () => {
+    assert.deepEqual(
+      computeRiskRewardRatio({
+        direction: 'Long',
+        entryPrice: 100,
+        exitPrice: 110,
+        stopLoss: null,
+        takeProfit: 120,
+      }),
+      { plannedRR: null, realizedRR: null }
+    );
+    assert.deepEqual(
+      computeRiskRewardRatio({
+        direction: 'Long',
+        entryPrice: 100,
+        exitPrice: 110,
+        stopLoss: 100,
+      }),
+      { plannedRR: null, realizedRR: null }
+    );
+    assert.deepEqual(
+      computeRiskRewardRatio({
+        direction: 'Short',
+        entryPrice: 100,
+        exitPrice: 90,
+        stopLoss: 95,
+      }),
+      { plannedRR: null, realizedRR: null }
+    );
+  });
+});
+
+describe('computeUnifiedTradeSummary & computeAdvancedAnalytics', () => {
+  it('handles zero-loss profitable trades (isZeroLossProfit: true, profitFactor: null)', () => {
+    const trades = [
+      makeTrade({ id: 'w1', pnl_amount: 300, result: 'Win', direction: 'Long' }),
+      makeTrade({ id: 'be', pnl_amount: 0, result: 'Breakeven', direction: 'Short' }),
+    ];
+    const summary = computeUnifiedTradeSummary(trades);
+    assert.equal(summary.grossProfit, 300);
+    assert.equal(summary.grossLoss, 0);
+    assert.equal(summary.profitFactor, null);
+    assert.equal(summary.isZeroLossProfit, true);
+    assert.equal(summary.avgWin, 300);
+    assert.equal(summary.avgLoss, null);
+    assert.equal(summary.avgRiskReward, null);
+    assert.equal(summary.expectancy, 150);
+  });
+
+  it('handles all-loss trades (profitFactor: 0, isZeroLossProfit: false)', () => {
+    const trades = [
+      makeTrade({ id: 'l1', pnl_amount: -120, result: 'Loss', direction: 'Long' }),
+      makeTrade({ id: 'l2', pnl_amount: -80, result: 'Loss', direction: 'Short' }),
+    ];
+    const summary = computeUnifiedTradeSummary(trades);
+    assert.equal(summary.grossProfit, 0);
+    assert.equal(summary.grossLoss, 200);
+    assert.equal(summary.profitFactor, 0);
+    assert.equal(summary.isZeroLossProfit, false);
+    assert.equal(summary.maxDrawdown, 200);
+    assert.equal(summary.avgWin, null);
+    assert.equal(summary.avgLoss, 100);
+  });
+
+  it('sorts out-of-order timestamps chronologically before computing maxDrawdown', () => {
+    // Chronological sequence: +500 (peak 500), -300 (eq 200, dd 300), -100 (eq 100, dd 400), +600 (eq 700, peak 700)
+    const unsortedTrades = [
+      makeTrade({ id: 't4', pnl_amount: 600, result: 'Win', traded_at: '2026-10-04T10:00:00.000Z' }),
+      makeTrade({ id: 't2', pnl_amount: -300, result: 'Loss', traded_at: '2026-10-02T10:00:00.000Z' }),
+      makeTrade({ id: 't1', pnl_amount: 500, result: 'Win', traded_at: '2026-10-01T10:00:00.000Z' }),
+      makeTrade({ id: 't3', pnl_amount: -100, result: 'Loss', traded_at: '2026-10-03T10:00:00.000Z' }),
+    ];
+    const summary = computeUnifiedTradeSummary(unsortedTrades);
+    assert.equal(summary.maxDrawdown, 400);
+    assert.equal(summary.grossProfit, 1100);
+    assert.equal(summary.grossLoss, 400);
+    assert.equal(summary.profitFactor, 2.75);
+    assert.equal(summary.avgWin, 550);
+    assert.equal(summary.avgLoss, 200);
+    assert.equal(summary.avgRiskReward, 2.75);
+  });
+
+  it('coerces missing, NaN, and Infinity values safely', () => {
+    const dirtyTrades = [
+      makeTrade({
+        id: 'bad1',
+        pnl_amount: Number.NaN,
+        adherence_score: Number.POSITIVE_INFINITY,
+        result: 'Breakeven',
+      }),
+      makeTrade({
+        id: 'good1',
+        pnl_amount: 200,
+        adherence_score: 100,
+        result: 'Win',
+      }),
+    ];
+    const summary = computeUnifiedTradeSummary(dirtyTrades);
+    assert.equal(summary.netPnl, 200);
+    assert.equal(summary.avgAdherence, 50);
+    assert.equal(summary.grossProfit, 200);
+    assert.equal(summary.grossLoss, 0);
+  });
+
+  it('computes directionPerformance and maintains parity across Dashboard, Journal, and Analytics consumers', () => {
+    const trades = [
+      makeTrade({
+        id: 'p1',
+        symbol: 'XAUUSD',
+        direction: 'Long',
+        pnl_amount: 400,
+        result: 'Win',
+        adherence_score: 100,
+        rule_audit: [{ id: 'r1', label: 'Wait', followed: true, status: 'followed', kind: 'if' }],
+        traded_at: '2026-11-01T10:00:00.000Z',
+      }),
+      makeTrade({
+        id: 'p2',
+        symbol: 'EURUSD',
+        direction: 'Short',
+        pnl_amount: -150,
+        result: 'Loss',
+        adherence_score: 0,
+        rule_audit: [{ id: 'r2', label: 'Stop placed', followed: false, status: 'violated', kind: 'risk' }],
+        traded_at: '2026-11-02T10:00:00.000Z',
+      }),
+      makeTrade({
+        id: 'p3',
+        symbol: 'XAUUSD',
+        direction: 'Short',
+        pnl_amount: 100,
+        result: 'Win',
+        adherence_score: 100,
+        rule_audit: [{ id: 'r3', label: 'Optional note', followed: false, status: 'na', kind: 'note' }],
+        traded_at: '2026-11-03T10:00:00.000Z',
+      }),
+    ];
+
+    const dashboardSummary = computeUnifiedTradeSummary(trades);
+    const journalSummary = computeUnifiedTradeSummary(trades);
+    const analytics = computeAdvancedAnalytics(trades);
+
+    // Cross-page parity
+    assert.deepEqual(dashboardSummary, journalSummary);
+    assert.equal(analytics.grossProfit, dashboardSummary.grossProfit);
+    assert.equal(analytics.grossLoss, dashboardSummary.grossLoss);
+    assert.equal(analytics.profitFactor, dashboardSummary.profitFactor);
+    assert.equal(analytics.isZeroLossProfit, dashboardSummary.isZeroLossProfit);
+    assert.equal(analytics.maxDrawdown, dashboardSummary.maxDrawdown);
+    assert.equal(analytics.avgWin, dashboardSummary.avgWin);
+    assert.equal(analytics.avgLoss, dashboardSummary.avgLoss);
+    assert.equal(analytics.avgRiskReward, dashboardSummary.avgRiskReward);
+    assert.equal(analytics.expectancy, dashboardSummary.expectancy);
+    assert.deepEqual(analytics.directionPerformance, dashboardSummary.directionPerformance);
+
+    // Direction breakdown check
+    assert.equal(dashboardSummary.directionPerformance.long.trades, 1);
+    assert.equal(dashboardSummary.directionPerformance.long.netPnl, 400);
+    assert.equal(dashboardSummary.directionPerformance.long.winRate, 100);
+    assert.equal(dashboardSummary.directionPerformance.short.trades, 2);
+    assert.equal(dashboardSummary.directionPerformance.short.netPnl, -50);
+    assert.equal(dashboardSummary.directionPerformance.short.winRate, 50);
+
+    // Violated rule carries kind
+    assert.equal(analytics.mostViolatedRules.length, 1);
+    assert.equal(analytics.mostViolatedRules[0].kind, 'risk');
+  });
+});
+
+describe('extended filterTrades, sortTrades, timeframe & analytics buckets', () => {
+  const sampleTrades: Trade[] = [
+    makeTrade({
+      id: 'a',
+      symbol: 'XAUUSD',
+      strategy_name_snapshot: 'Alpha',
+      direction: 'Long',
+      result: 'Win',
+      pnl_amount: 300,
+      adherence_score: 100,
+      traded_at: '2026-11-01T12:00:00.000Z',
+    }),
+    makeTrade({
+      id: 'b',
+      symbol: 'EURUSD',
+      strategy_name_snapshot: 'Beta',
+      direction: 'Short',
+      result: 'Loss',
+      pnl_amount: -120,
+      adherence_score: 50,
+      traded_at: '2026-11-10T12:00:00.000Z',
+    }),
+    makeTrade({
+      id: 'c',
+      symbol: 'BTCUSD',
+      strategy_name_snapshot: 'Gamma',
+      direction: 'Long',
+      result: 'Breakeven',
+      pnl_amount: 0,
+      adherence_score: 100,
+      traded_at: '2026-11-15T12:00:00.000Z',
+    }),
+  ];
+
+  it('filters by symbol and inclusive startDate/endDate range', () => {
+    const bySymbol = filterTrades(sampleTrades, {
+      result: 'ALL',
+      strategyId: 'ALL',
+      discipline: 'ALL',
+      symbol: 'eurusd',
+    });
+    assert.deepEqual(bySymbol.map((t) => t.id), ['b']);
+
+    const byDateRange = filterTrades(sampleTrades, {
+      result: 'ALL',
+      strategyId: 'ALL',
+      discipline: 'ALL',
+      startDate: '2026-11-05',
+      endDate: '2026-11-15',
+      timezone: 'utc',
+    });
+    assert.deepEqual(byDateRange.map((t) => t.id), ['b', 'c']);
+  });
+
+  it('filters by timeframe window and sorts trades without mutating input', () => {
+    const ref = new Date('2026-11-16T12:00:00.000Z');
+    const weekTrades = filterTradesByTimeframe(sampleTrades, 'week', ref, 'utc');
+    assert.deepEqual(weekTrades.map((t) => t.id), ['b', 'c']);
+
+    const byPnlDesc = sortTrades(sampleTrades, 'pnl_amount', 'desc');
+    assert.deepEqual(byPnlDesc.map((t) => t.id), ['a', 'c', 'b']);
+
+    const bySymbolAsc = sortTrades(sampleTrades, 'symbol', 'asc');
+    assert.deepEqual(bySymbolAsc.map((t) => t.id), ['c', 'b', 'a']);
+    // Original array unmutated
+    assert.deepEqual(sampleTrades.map((t) => t.id), ['a', 'b', 'c']);
+  });
+
+  it('builds weekly and monthly buckets and summarizes daily points', () => {
+    const weekly = buildWeeklyAndMonthlyBuckets(sampleTrades, 'weekly', 'utc');
+    // 2026-11-01 (Sun -> wk 2026-10-26), 2026-11-10 (Tue) & 2026-11-15 (Sun) -> wk 2026-11-09
+    assert.equal(weekly.length, 2);
+    assert.equal(weekly[0].netPnl, 300);
+    assert.equal(weekly[1].netPnl, -120);
+    assert.equal(weekly[1].cumulativePnl, 180);
+
+    const monthly = buildWeeklyAndMonthlyBuckets(sampleTrades, 'monthly', 'utc');
+    assert.equal(monthly.length, 1);
+    assert.equal(monthly[0].netPnl, 180);
+
+    const daily = buildTradedDaysData(sampleTrades, 100, 'utc');
+    assert.deepEqual(summarizeDailyPoints(daily), {
+      profitDays: 1,
+      lossDays: 1,
+      breakevenDays: 1,
+    });
+    assert.equal(toDateKey(new Date('2026-11-15T23:59:00.000Z'), 'utc'), '2026-11-15');
+  });
+});
+
+describe('Gate 2 security & edge-case regressions', () => {
+  it('getSafeRedirectPath blocks backslash, control-char, protocol-relative, and encoded slash tricks while allowing safe paths', () => {
+    assert.equal(getSafeRedirectPath('/dashboard?tab=1'), '/dashboard?tab=1');
+    assert.equal(getSafeRedirectPath('/trades?symbol=XAUUSD&page=2'), '/trades?symbol=XAUUSD&page=2');
+    assert.equal(getSafeRedirectPath('/\\evil.com'), '/dashboard');
+    assert.equal(getSafeRedirectPath('/\tevil.com'), '/dashboard');
+    assert.equal(getSafeRedirectPath('//evil.com'), '/dashboard');
+    assert.equal(getSafeRedirectPath('/%2f/evil.com'), '/dashboard');
+    assert.equal(getSafeRedirectPath('/%5cevil.com'), '/dashboard');
+  });
+
+  it('guards computeAdherenceScore, applyRuleAuditChange, computeAdvancedAnalytics, and buildTradeExportRows against null/malformed rule_audit items', () => {
+    const dirtyAudit = [
+      null,
+      undefined,
+      'corrupt-string',
+      { id: 'r1', label: 'Wait for setup', followed: true, status: 'followed' },
+      { id: 'r2', label: 'Respect stop', followed: false, status: 'violated' },
+    ] as unknown as Trade['rule_audit'];
+
+    assert.equal(computeAdherenceScore(dirtyAudit), 50);
+
+    const updatedAudit = applyRuleAuditChange(dirtyAudit, 'r2', 'followed');
+    assert.equal(updatedAudit.length, 2);
+    assert.equal(computeAdherenceScore(updatedAudit), 100);
+
+    const dirtyTrade = makeTrade({
+      id: 'dirty-audit-trade',
+      rule_audit: dirtyAudit,
+      adherence_score: 50,
+    });
+
+    const analytics = computeAdvancedAnalytics([dirtyTrade]);
+    assert.equal(analytics.mostViolatedRules.length, 1);
+    assert.equal(analytics.mostViolatedRules[0].label, 'Respect stop');
+
+    const exportRows = buildTradeExportRows([dirtyTrade], 'USD');
+    assert.equal(
+      exportRows[0]['Checklist Details'],
+      '[PASS] Wait for setup; [VIOLATED] Respect stop'
+    );
+  });
+
+  it('normalizes -0 to $0.00 in formatCurrency', () => {
+    assert.equal(formatCurrency(-0, 'USD'), '$0.00');
+    assert.equal(formatCurrency(-0, 'INR'), '₹0.00');
+  });
+
+  it('computes deterministic maxDrawdown when trades share identical traded_at timestamps', () => {
+    const sameTime = '2026-11-20T10:00:00.000Z';
+    const orderA = [
+      makeTrade({
+        id: 't-b',
+        pnl_amount: -300,
+        result: 'Loss',
+        traded_at: sameTime,
+        created_at: '2026-11-20T10:02:00.000Z',
+      }),
+      makeTrade({
+        id: 't-a',
+        pnl_amount: 500,
+        result: 'Win',
+        traded_at: sameTime,
+        created_at: '2026-11-20T10:01:00.000Z',
+      }),
+    ];
+    const orderB = [orderA[1], orderA[0]];
+
+    const summaryA = computeUnifiedTradeSummary(orderA);
+    const summaryB = computeUnifiedTradeSummary(orderB);
+    // t-a (+500, peak 500) then t-b (-300, eq 200, dd 300) regardless of input order
+    assert.equal(summaryA.maxDrawdown, 300);
+    assert.equal(summaryB.maxDrawdown, 300);
+
+    // Identical created_at ties fall back deterministically to id.localeCompare
+    const sameCreated = [
+      makeTrade({ id: 'z', pnl_amount: 400, result: 'Win', traded_at: sameTime, created_at: sameTime }),
+      makeTrade({ id: 'a', pnl_amount: -200, result: 'Loss', traded_at: sameTime, created_at: sameTime }),
+    ];
+    assert.equal(
+      computeUnifiedTradeSummary(sameCreated).maxDrawdown,
+      computeUnifiedTradeSummary([sameCreated[1], sameCreated[0]]).maxDrawdown
+    );
+    assert.equal(computeUnifiedTradeSummary(sameCreated).maxDrawdown, 200);
+  });
+
+  it('handles mixed required and optional siblings cleanly in AND mode', () => {
+    const mixedAudit = [
+      {
+        id: 'parent',
+        label: 'Entry Confirmation',
+        followed: false,
+        status: 'violated' as const,
+        required: true,
+        parentId: null,
+        subOperator: 'AND' as const,
+      },
+      {
+        id: 'req-1',
+        label: 'Required Candle Close',
+        followed: false,
+        status: 'violated' as const,
+        required: true,
+        parentId: 'parent',
+      },
+      {
+        id: 'opt-1',
+        label: 'Optional Volume Spike',
+        followed: false,
+        status: 'violated' as const,
+        required: false,
+        parentId: 'parent',
+      },
+    ];
+
+    // Checking only the optional sibling must NOT auto-check parent while req-1 is violated
+    const afterOpt = applyRuleAuditChange(mixedAudit, 'opt-1', 'followed');
+    assert.equal(afterOpt.find((r) => r.id === 'parent')?.followed, false);
+    assert.equal(afterOpt.find((r) => r.id === 'parent')?.status, 'violated');
+
+    // Checking req-1 now satisfies all required siblings -> parent becomes followed
+    const afterReq = applyRuleAuditChange(afterOpt, 'req-1', 'followed');
+    assert.equal(afterReq.find((r) => r.id === 'parent')?.followed, true);
+    assert.equal(afterReq.find((r) => r.id === 'parent')?.status, 'followed');
+
+    // Reverting req-1 even while opt-1 is followed must revert parent to violated
+    const afterRevertReq = applyRuleAuditChange(afterReq, 'req-1', 'violated');
+    assert.equal(afterRevertReq.find((r) => r.id === 'parent')?.followed, false);
+    assert.equal(afterRevertReq.find((r) => r.id === 'parent')?.status, 'violated');
+  });
+
+  it('sanitizes formula-injection prefixes in buildTradeExportRows text cells', () => {
+    const formulaTrade = makeTrade({
+      id: 'formula-1',
+      symbol: '=CMD("calc")',
+      strategy_name_snapshot: '+SUM(A1:A2)',
+      notes: '@HYPERLINK("http://evil")',
+      rule_audit: [
+        { id: 'r1', label: 'Wait', followed: true, status: 'followed' },
+      ],
+    });
+    const rows = buildTradeExportRows([formulaTrade], 'USD');
+    assert.equal(rows[0].Symbol, '\'=CMD("calc")');
+    assert.equal(rows[0].Strategy, '\'+SUM(A1:A2)');
+    assert.equal(rows[0].Notes, '\'@HYPERLINK("http://evil")');
+    assert.equal(rows[0]['Checklist Details'], '[PASS] Wait');
+
+    const tabTrade = makeTrade({
+      id: 'formula-2',
+      symbol: '-1+1',
+      strategy_name_snapshot: '\tEVIL',
+      notes: '\rCR',
+    });
+    const rows2 = buildTradeExportRows([tabTrade], 'USD');
+    assert.equal(rows2[0].Symbol, '\'-1+1');
+    assert.equal(rows2[0].Strategy, '\'\tEVIL');
+    assert.equal(rows2[0].Notes, '\'\rCR');
   });
 });

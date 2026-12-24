@@ -6,6 +6,7 @@ import type { Strategy } from '@/types/journal';
 import { useAppContext } from '@/components/AppProvider';
 import StrategyLibrary from '@/components/strategies/StrategyLibrary';
 import StrategyBuilderShell from '@/components/strategies/StrategyBuilderShell';
+import { TableSkeleton } from '@/components/ui';
 
 function StrategiesPageContent() {
   const { strategies } = useAppContext();
@@ -57,13 +58,7 @@ function StrategiesPageContent() {
 
 export default function StrategiesPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="rounded-2xl border border-[#1A4040]/75 bg-[#111A1A] p-8 text-sm text-[#A3ADAC]">
-          Loading strategies...
-        </div>
-      }
-    >
+    <Suspense fallback={<TableSkeleton rows={4} />}>
       <StrategiesPageContent />
     </Suspense>
   );

@@ -1,675 +1,1288 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
   ArrowUpRight,
+  BarChart3,
   BookOpen,
-  ChartColumn,
   Check,
+  CheckCircle2,
   ClipboardCheck,
+  Database,
+  FileSpreadsheet,
+  GitBranch,
+  Lock,
+  Menu,
   Minus,
   Plus,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
-  Volume2,
-  VolumeX,
+  TrendingUp,
+  X,
 } from 'lucide-react';
 import BrandLogo from '@/components/BrandLogo';
-import { ThemeToggle } from '@/components/ThemeProvider';
-
-interface AuditRuleItem {
-  id: string;
-  label: string;
-  followed: boolean;
-}
-
-const INITIAL_AUDIT_RULES: AuditRuleItem[] = [
-  { id: 'zone-retest', label: 'Wait for 1H zone retest', followed: true },
-  { id: 'hard-sl', label: 'Hard stop-loss placed', followed: true },
-  { id: 'no-fomo', label: 'No FOMO entry', followed: true },
-];
-
-const ENTRY_PRICE = 2330.5;
-const EXIT_PRICE = 2351.5;
-const PNL_PER_OZ = EXIT_PRICE - ENTRY_PRICE; // +21.00
-
-const FEATURES = [
-  {
-    index: '01',
-    title: 'Custom strategy builder',
-    description:
-      'Write your entry, exit, and risk rules as a clear checklist shaped around the way you trade.',
-    icon: BookOpen,
-  },
-  {
-    index: '02',
-    title: 'Rule-adherence trade audit',
-    description:
-      'Check each rule on every trade. Separate a disciplined loss from a mistake you can actually prevent.',
-    icon: ClipboardCheck,
-  },
-  {
-    index: '03',
-    title: 'P&L checkup, kept personal',
-    description:
-      'Track net P&L, win rate, and disciplined versus off-plan results in your own private account.',
-    icon: ChartColumn,
-  },
-];
-
-const STEPS = [
-  {
-    step: 'STEP 01',
-    title: 'Create your account',
-    description: 'Set up a private journal around your trading profile.',
-    icon: ShieldCheck,
-    showArrow: true,
-  },
-  {
-    step: 'STEP 02',
-    title: 'Define your strategy',
-    description:
-      'Turn your setup into rules you can check, trade after trade.',
-    icon: BookOpen,
-    showArrow: true,
-  },
-  {
-    step: 'STEP 03',
-    title: 'Log trades and audit P&L',
-    description:
-      'Review the numbers alongside how well you followed your plan.',
-    icon: ChartColumn,
-    showArrow: false,
-  },
-];
+import {
+  computeAdherenceScore,
+  computePositionPnl,
+  formatSignedCurrency,
+} from '@/lib/trading';
+import type { RuleAuditItem, RuleAuditStatus } from '@/types/journal';
 
 interface LandingPageProps {
   isAuthenticated?: boolean;
 }
 
+const NAV_LINKS = [
+  { href: '#features', label: 'Features' },
+  { href: '#strategy-builder', label: 'Strategy Builder' },
+  { href: '#analytics', label: 'Analytics' },
+  { href: '#how-it-works', label: 'How It Works' },
+  { href: '#privacy', label: 'Privacy' },
+];
+
+const CORE_FEATURES = [
+  {
+    title: 'Structured Trade Journal',
+    description:
+      'Log entries, exits, tags, and execution notes in seconds.',
+    icon: BookOpen,
+  },
+  {
+    title: 'Visual Strategy Builder',
+    description:
+      'Define clear rules and pre-trade checklists for every setup.',
+    icon: GitBranch,
+  },
+  {
+    title: 'Rule-Adherence Analytics',
+    description:
+      'Correlate discipline scores directly with your net P&L.',
+    icon: BarChart3,
+  },
+];
+
+const HERO_CHECKLIST = [
+  'Higher-timeframe bias aligned',
+  'Risk capped at 1.0%',
+  'Confirmed volume breakout',
+];
+
+const INITIAL_SAMPLE_AUDIT: RuleAuditItem[] = [
+  {
+    id: 'htf-bias',
+    label: 'Higher-timeframe bias aligned (4H bullish structure)',
+    followed: true,
+    status: 'followed',
+    required: true,
+    kind: 'if',
+  },
+  {
+    id: 'zone-retest',
+    label: 'Wait for London session key zone retest',
+    followed: true,
+    status: 'followed',
+    required: true,
+    kind: 'wait',
+  },
+  {
+    id: 'risk-cap',
+    label: 'Risk capped at 1.0% with hard stop-loss placed',
+    followed: true,
+    status: 'followed',
+    required: true,
+    kind: 'risk',
+  },
+  {
+    id: 'news-clear',
+    label: 'No high-impact macro news within 30 minutes',
+    followed: false,
+    status: 'na',
+    required: true,
+    kind: 'invalidate',
+  },
+];
+
+const SAMPLE_ENTRY_PRICE = 2330.5;
+const SAMPLE_EXIT_PRICE = 2351.5;
+
+const STRATEGY_STEPS = [
+  {
+    step: '01',
+    title: 'Setup Metadata',
+    detail: 'Instrument, market category, session window, HTF & entry timeframe.',
+  },
+  {
+    step: '02',
+    title: 'Market Conditions',
+    detail: 'Define trend structure, volatility regime, and key liquidity levels.',
+  },
+  {
+    step: '03',
+    title: 'Entry Triggers',
+    detail: 'Combine required confirmations and optional confluences cleanly.',
+  },
+  {
+    step: '04',
+    title: 'Risk & Exit Rules',
+    detail: 'Enforce max risk %, stop placement, partial exits, and targets.',
+  },
+  {
+    step: '05',
+    title: 'Invalidation Guardrails',
+    detail: 'Explicit stand-down conditions that prevent low-quality entries.',
+  },
+];
+
+const CONDITIONAL_LOGIC_PREVIEW = [
+  {
+    badge: 'IF',
+    badgeClass: 'bg-[#DFF5EC] text-[#118C77] border-[#BEE0D4]',
+    title: '4H Trend & Session Bias',
+    rule: 'Price holds above prior session VWAP with bullish structure',
+  },
+  {
+    badge: 'AND',
+    badgeClass: 'bg-[#E6F0F5] text-[#1E4B63] border-[#C9DCE6]',
+    title: 'Zone Confirmation',
+    rule: '15m pullback taps demand zone with volume expansion',
+  },
+  {
+    badge: 'OR',
+    badgeClass: 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]',
+    title: 'Optional Confluence',
+    rule: 'London open sweep OR NY continuation retest confirms',
+  },
+  {
+    badge: 'THEN',
+    badgeClass: 'bg-[#DFF5EC] text-[#0F766E] border-[#BEE0D4]',
+    title: 'Execution Action',
+    rule: 'Enter Long limit at zone midpoint; target 2.0R liquidity high',
+  },
+  {
+    badge: 'RISK',
+    badgeClass: 'bg-[#FEE2E2] text-[#B91C1C] border-[#FECACA]',
+    title: 'Hard Risk Boundary',
+    rule: 'Max 1.0% account risk · Stop below swing low · Max 2 trades/day',
+  },
+];
+
+const ANALYTICS_BREAKDOWN_ROWS = [
+  {
+    name: 'London Breakout',
+    category: 'Strategy',
+    trades: 34,
+    winRate: '67.6%',
+    adherence: '94%',
+    netPnl: '+$9,640',
+    positive: true,
+  },
+  {
+    name: 'NY VWAP Pullback',
+    category: 'Strategy',
+    trades: 28,
+    winRate: '60.7%',
+    adherence: '89%',
+    netPnl: '+$5,180',
+    positive: true,
+  },
+  {
+    name: 'XAUUSD',
+    category: 'Instrument',
+    trades: 41,
+    winRate: '65.9%',
+    adherence: '93%',
+    netPnl: '+$10,420',
+    positive: true,
+  },
+  {
+    name: 'Impulse / Counter-Trend',
+    category: 'Off-Plan',
+    trades: 11,
+    winRate: '27.3%',
+    adherence: '42%',
+    netPnl: '-$2,140',
+    positive: false,
+  },
+];
+
+const HOW_IT_WORKS_STEPS = [
+  {
+    step: '01',
+    title: 'Create your private account',
+    description:
+      'Sign up in under a minute. Your journal is isolated to your own authenticated workspace by default.',
+    icon: ShieldCheck,
+  },
+  {
+    step: '02',
+    title: 'Build your strategy rules',
+    description:
+      'Turn your trading setups into structured checklists or IF/AND/OR conditional playbooks.',
+    icon: BookOpen,
+  },
+  {
+    step: '03',
+    title: 'Log trades & audit P&L',
+    description:
+      'Grade each rule after execution and uncover how discipline impacts your win rate and equity curve.',
+    icon: BarChart3,
+  },
+];
+
+const PRIVACY_PILLARS = [
+  {
+    title: 'Supabase Row-Level Security',
+    description:
+      'Every database query for profiles, strategies, and trades is enforced at the row level so only your authenticated session can access your records.',
+    icon: Database,
+  },
+  {
+    title: 'Private Journal by Default',
+    description:
+      'No public profiles, social leaderboards, or ad tracking. Your execution notes, mistakes, and edge stay strictly yours.',
+    icon: Lock,
+  },
+  {
+    title: 'Full Excel Export Ownership',
+    description:
+      'Export your filtered trade history, rule-audit breakdowns, and notes to a clean .xlsx workbook whenever you need offline backups.',
+    icon: FileSpreadsheet,
+  },
+];
+
 export default function LandingPage({
   isAuthenticated = false,
 }: LandingPageProps) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [isMuted, setIsMuted] = useState<boolean>(true);
-  const [isPaused, setIsPaused] = useState<boolean>(false);
-  const [videoEnded, setVideoEnded] = useState<boolean>(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [auditRules, setAuditRules] =
-    useState<AuditRuleItem[]>(INITIAL_AUDIT_RULES);
-  const [positionOz, setPositionOz] = useState<number>(20);
+    useState<RuleAuditItem[]>(INITIAL_SAMPLE_AUDIT);
+  const [positionSize, setPositionSize] = useState<number>(20);
 
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    let cancelled = false;
-
-    async function startMobileSafePlayback() {
-      if (!video) return;
-      try {
-        video.muted = true;
-        await video.play();
-        if (!cancelled) {
-          setIsPaused(false);
-        }
-      } catch {
-        if (!cancelled) {
-          setIsPaused(true);
-        }
+    if (!mobileMenuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
       }
-    }
-
-    startMobileSafePlayback();
-
-    return () => {
-      cancelled = true;
     };
-  }, []);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
 
-  function toggleAudio() {
-    const video = videoRef.current;
-    if (!video) return;
-    const nextMuted = !isMuted;
-    video.muted = nextMuted;
-    setIsMuted(nextMuted);
-    if (video.paused) {
-      video.play().then(() => setIsPaused(false)).catch(() => {});
-    }
-  }
-
-  function handlePlayVideo() {
-    const video = videoRef.current;
-    if (!video) return;
-    video.muted = false;
-    setIsMuted(false);
-    video
-      .play()
-      .then(() => setIsPaused(false))
-      .catch(() => {
-        video.muted = true;
-        setIsMuted(true);
-        video.play().then(() => setIsPaused(false)).catch(() => {});
-      });
-  }
-
-  function handleReplayVideo() {
-    const video = videoRef.current;
-    if (!video) return;
-    setVideoEnded(false);
-    setIsPaused(false);
-    video.currentTime = 0;
-    video.muted = isMuted;
-    video.play().catch(() => {});
-  }
-
-  const followedCount = auditRules.filter((r) => r.followed).length;
-  const adherenceScore = Math.round((followedCount / auditRules.length) * 100);
+  const adherenceScore = computeAdherenceScore(auditRules);
   const isFullAdherence = adherenceScore === 100;
-  const netPnl = positionOz * PNL_PER_OZ;
+  const samplePnl = computePositionPnl({
+    direction: 'Long',
+    entryPrice: SAMPLE_ENTRY_PRICE,
+    exitPrice: SAMPLE_EXIT_PRICE,
+    positionSize,
+  });
 
-  function toggleRule(id: string) {
+  function updateRuleStatus(id: string, nextStatus: RuleAuditStatus) {
     setAuditRules((prev) =>
       prev.map((rule) =>
-        rule.id === id ? { ...rule, followed: !rule.followed } : rule
+        rule.id === id
+          ? {
+              ...rule,
+              status: nextStatus,
+              followed: nextStatus === 'followed',
+            }
+          : rule
       )
     );
   }
 
   function adjustPosition(delta: number) {
-    setPositionOz((prev) => Math.max(1, Math.min(200, prev + delta)));
+    setPositionSize((prev) => Math.max(1, Math.min(200, prev + delta)));
+  }
+
+  function resetSampleAudit() {
+    setAuditRules(INITIAL_SAMPLE_AUDIT);
+    setPositionSize(20);
   }
 
   return (
-    <div className="landing-theme min-h-screen flex flex-col">
-      {/* Sticky Header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--lp-border)]/70 bg-[var(--lp-bg)]/85 backdrop-blur-xl">
-        <div className="mx-auto flex min-h-16 w-full items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <BrandLogo size="md" />
+    <div className="landing-surface min-h-screen flex flex-col">
+      {/* Sticky Single-Row Header */}
+      <header className="sticky top-0 z-50 border-b border-[#DCEEE7]/90 bg-white/85 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <Link
+            href="/"
+            className="flex items-center shrink-0 rounded-xl"
+            aria-label="Track The Trade home"
+          >
+            <span className="sm:hidden">
+              <BrandLogo size="sm" variant="landing" />
+            </span>
+            <span className="hidden sm:inline-flex">
+              <BrandLogo size="md" variant="landing" />
+            </span>
           </Link>
 
           <nav
-            aria-label="Main navigation"
-            className="flex items-center gap-2 sm:gap-3"
+            aria-label="Primary navigation"
+            className="hidden lg:flex items-center gap-6 lg:gap-7 text-sm font-medium text-[#475E6B]"
           >
-            <div className="hidden md:flex items-center gap-6 mr-3 text-sm text-[var(--lp-muted-fg)]">
+            {NAV_LINKS.map((item) => (
               <a
-                href="#features"
-                className="hover:text-[var(--lp-fg)] transition-colors"
+                key={item.href}
+                href={item.href}
+                className="whitespace-nowrap hover:text-[#0F2430] transition-colors"
               >
-                Features
+                {item.label}
               </a>
-              <a
-                href="#how-it-works"
-                className="hover:text-[var(--lp-fg)] transition-colors"
-              >
-                How It Works
-              </a>
-            </div>
+            ))}
+          </nav>
 
-            <ThemeToggle />
-
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             {isAuthenticated ? (
               <Link
                 href="/dashboard"
-                className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--lp-primary)] px-4 text-sm font-semibold text-[var(--lp-primary-fg)] transition hover:brightness-110"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#118C77] px-3.5 sm:px-4 text-xs sm:text-sm font-semibold text-white whitespace-nowrap shadow-sm transition hover:bg-[#0D7462]"
               >
                 <span>Open Dashboard</span>
-                <ArrowUpRight className="size-4" />
+                <ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden="true" />
               </Link>
             ) : (
               <>
                 <Link
                   href="/login"
-                  className="inline-flex h-9 items-center rounded-md border border-[var(--lp-input)] bg-[var(--lp-bg)] px-3.5 text-sm font-medium text-[var(--lp-fg)] transition hover:bg-[var(--lp-secondary)]"
+                  className="hidden sm:inline-flex h-9 items-center rounded-xl border border-[#DCEEE7] bg-white px-4 text-sm font-semibold text-[#0F2430] whitespace-nowrap transition hover:border-[#BEE0D4] hover:bg-[#F8FCFA]"
                 >
                   Log In
                 </Link>
                 <Link
                   href="/signup"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-md bg-[var(--lp-primary)] px-3.5 text-sm font-semibold text-[var(--lp-primary-fg)] transition hover:brightness-110"
+                  className="inline-flex h-9 items-center rounded-xl bg-[#118C77] px-3.5 sm:px-4 text-xs sm:text-sm font-semibold text-white whitespace-nowrap shadow-sm transition hover:bg-[#0D7462]"
                 >
-                  <span>Sign Up</span>
-                  <ArrowUpRight className="size-4" />
+                  Start Free
                 </Link>
               </>
             )}
-          </nav>
+
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="landing-mobile-menu"
+              aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#DCEEE7] bg-white text-[#0F2430] hover:bg-[#ECF8F3] transition lg:hidden cursor-pointer"
+            >
+              {mobileMenuOpen ? (
+                <X className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Menu className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
-      <main className="flex-1">
-        {/* First Section: Title Reveal Video Banner */}
-        <section className="relative w-full overflow-hidden border-b border-[var(--lp-border)]/60 bg-[#1A4040]">
-          <video
-            ref={videoRef}
-            src="/hero-video.mp4"
-            poster="/dashboard-banner.jpg"
-            autoPlay
-            playsInline
-            preload="auto"
-            muted={isMuted}
-            onPlay={() => setIsPaused(false)}
-            onEnded={() => setVideoEnded(true)}
-            className="block w-full max-h-[82vh] object-cover bg-[#1A4040]"
+      {/* Accessible Mobile Navigation Drawer */}
+      {mobileMenuOpen && (
+        <div
+          id="landing-mobile-menu"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation"
+          className="fixed inset-x-0 top-16 bottom-0 z-40 lg:hidden"
+        >
+          <div
+            className="fixed inset-x-0 top-16 bottom-0 z-40 bg-[#0F2430]/35 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
           />
+          <div className="fixed inset-x-0 top-16 z-50 border-b border-[#DCEEE7] bg-white p-5 shadow-xl">
+            <nav aria-label="Mobile links" className="flex flex-col gap-1">
+              {NAV_LINKS.map((item) => (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="rounded-xl px-3 py-2.5 text-sm font-medium text-[#0F2430] hover:bg-[#ECF8F3] transition-colors"
+                >
+                  {item.label}
+                </a>
+              ))}
+            </nav>
 
-          <div className="absolute bottom-5 right-5 flex items-center gap-2.5">
-            {isPaused && !videoEnded ? (
-              <button
-                type="button"
-                onClick={handlePlayVideo}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#E89B2D]/60 bg-[#143635]/95 px-4 py-2 text-xs font-semibold text-[#F2CE5B] shadow-lg backdrop-blur transition hover:bg-[#143635] cursor-pointer"
-              >
-                <Volume2 className="size-3.5" />
-                <span>Play Video</span>
-              </button>
-            ) : videoEnded ? (
-              <button
-                type="button"
-                onClick={handleReplayVideo}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#E89B2D]/60 bg-[#143635]/95 px-4 py-2 text-xs font-semibold text-[#F2CE5B] shadow-lg backdrop-blur transition hover:bg-[#143635] cursor-pointer"
-              >
-                <RotateCcw className="size-3.5" />
-                <span>Replay Video</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={toggleAudio}
-                aria-label={
-                  isMuted ? 'Unmute video music' : 'Mute video music'
-                }
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#E89B2D]/60 bg-[#143635]/95 px-4 py-2 text-xs font-semibold text-[#F2CE5B] shadow-lg backdrop-blur transition hover:bg-[#143635] cursor-pointer"
-              >
-                {isMuted ? (
-                  <>
-                    <VolumeX className="size-3.5" />
-                    <span>Tap for Music</span>
-                  </>
-                ) : (
-                  <>
-                    <Volume2 className="size-3.5" />
-                    <span>Music On</span>
-                  </>
-                )}
-              </button>
-            )}
+            <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-[#DCEEE7] pt-4">
+              {isAuthenticated ? (
+                <Link
+                  href="/dashboard"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="col-span-2 inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#118C77] px-4 text-sm font-semibold text-white transition hover:bg-[#0D7462]"
+                >
+                  <span>Open Dashboard</span>
+                  <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                </Link>
+              ) : (
+                <>
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex h-10 items-center justify-center rounded-xl border border-[#DCEEE7] bg-white px-4 text-sm font-semibold text-[#0F2430] transition hover:bg-[#F8FCFA]"
+                  >
+                    Log In
+                  </Link>
+                  <Link
+                    href="/signup"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex h-10 items-center justify-center rounded-xl bg-[#118C77] px-4 text-sm font-semibold text-white transition hover:bg-[#0D7462]"
+                  >
+                    Start Free
+                  </Link>
+                </>
+              )}
+            </div>
           </div>
-        </section>
+        </div>
+      )}
 
+      <main className="flex-1">
         {/* Hero Section */}
-        <section className="landing-hero relative isolate overflow-hidden border-b border-[var(--lp-border)]/50">
-          <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-12 lg:px-8 lg:py-24">
-            {/* Left Copy */}
+        <section className="landing-hero-glow relative overflow-hidden">
+          <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 pt-12 pb-14 sm:px-6 sm:pt-16 sm:pb-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.06fr)] lg:gap-12 lg:px-8 lg:pt-20 lg:pb-20">
+            {/* Left Column */}
             <div className="space-y-6">
-              <div
-                className="entrance inline-flex items-center gap-2 rounded-full border border-[var(--lp-cyan)]/20 bg-[var(--lp-cyan)]/5 px-3 py-1.5 landing-mono text-[10px] uppercase tracking-wider text-[var(--lp-cyan)] sm:text-[11px]"
-                style={{ animationDelay: '80ms' }}
-              >
-                <span className="size-1.5 rounded-full bg-[var(--lp-cyan)]" />
-                <span>Strategy-first trading journal</span>
+              <div className="entrance inline-flex items-center rounded-full bg-[#DFF5EC] px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-[#126E5B]">
+                STRATEGY-FIRST TRADING JOURNAL
               </div>
 
               <h1
-                className="entrance text-3xl font-semibold tracking-tight text-[var(--lp-fg)] sm:text-5xl xl:text-6xl leading-[1.08]"
-                style={{ animationDelay: '170ms' }}
+                className="entrance text-3xl font-extrabold tracking-tight text-[#0F2430] sm:text-5xl lg:text-[52px] leading-[1.08]"
+                style={{ animationDelay: '70ms' }}
               >
-                Stop guessing.
-                <span className="mt-2 block text-[var(--lp-primary)]">
-                  Audit every trade against your strategy.
-                </span>
+                Measure your discipline.{' '}
+                <span className="block">Master your edge.</span>
               </h1>
 
               <p
-                className="entrance max-w-xl text-base leading-relaxed text-[var(--lp-muted-fg)] sm:text-lg"
-                style={{ animationDelay: '260ms' }}
+                className="entrance max-w-xl text-base leading-relaxed text-[#475E6B] sm:text-lg"
+                style={{ animationDelay: '130ms' }}
               >
-                Build your rules, audit each trade, and see when your
-                process—not the market—cost you.
+                Build repeatable setups with pre-trade strategy checklists, score
+                your rule adherence, and uncover real P&amp;L analytics.
               </p>
 
               <div
                 className="entrance flex flex-wrap items-center gap-3 pt-1"
-                style={{ animationDelay: '350ms' }}
+                style={{ animationDelay: '190ms' }}
               >
                 <Link
                   href={isAuthenticated ? '/dashboard' : '/signup'}
-                  className="inline-flex h-11 items-center gap-2 rounded-md bg-[var(--lp-primary)] px-5 text-sm font-semibold text-[var(--lp-primary-fg)] transition hover:brightness-110"
+                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#118C77] px-5 text-sm font-semibold text-white whitespace-nowrap shadow-sm transition hover:bg-[#0D7462]"
                 >
                   <span>
-                    {isAuthenticated ? 'Go to Dashboard' : 'Sign Up Free'}
+                    {isAuthenticated ? 'Open Dashboard' : 'Create Free Account'}
                   </span>
-                  <ArrowUpRight className="size-4" />
+                  <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                 </Link>
-                {!isAuthenticated && (
-                  <Link
-                    href="/login"
-                    className="inline-flex h-11 items-center rounded-md border border-[var(--lp-input)] bg-[var(--lp-bg)] px-5 text-sm font-medium text-[var(--lp-fg)] transition hover:bg-[var(--lp-secondary)]"
-                  >
-                    Log In
-                  </Link>
-                )}
+                <a
+                  href="#demo-preview"
+                  className="inline-flex h-11 items-center rounded-xl border border-[#DCEEE7] bg-white px-5 text-sm font-semibold text-[#0F2430] whitespace-nowrap shadow-xs transition hover:border-[#BEE0D4] hover:bg-[#F8FCFA]"
+                >
+                  View Demo Preview
+                </a>
               </div>
 
               <p
-                className="entrance hidden sm:block landing-mono text-[11px] uppercase tracking-wider text-[var(--lp-muted-fg)] pt-1"
-                style={{ animationDelay: '420ms' }}
+                className="entrance flex items-center gap-2 text-xs font-medium text-[#5C7270]"
+                style={{ animationDelay: '240ms' }}
               >
-                YOUR RULES. YOUR JOURNAL. YOUR ACCOUNT.
+                <ShieldCheck
+                  className="h-4 w-4 shrink-0 text-[#118C77]"
+                  aria-hidden="true"
+                />
+                <span>Private by default · RLS-isolated account</span>
               </p>
             </div>
 
-            {/* Right Interactive Trade Audit Preview Card */}
+            {/* Right Column: Framed Dark Preview Card */}
             <div className="relative mx-auto w-full max-w-xl">
-              <div
-                aria-hidden="true"
-                className="audit-card-glow pointer-events-none absolute -inset-6 -z-10 rounded-3xl blur-3xl"
-              />
+              <div className="relative rounded-2xl border border-[#DCEEE7] bg-white p-3 sm:p-3.5 shadow-[0_24px_60px_-20px_rgba(15,36,48,0.18)]">
+                {/* Floating Illustrative Preview Pill */}
+                <span className="absolute -top-3 right-5 z-10 inline-flex items-center rounded-full border border-[#DCEEE7] bg-white px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#475E6B] shadow-sm">
+                  ILLUSTRATIVE PREVIEW
+                </span>
 
-              <div className="audit-preview rounded-lg border border-[var(--lp-border)] bg-[var(--lp-card)]/95 p-4 sm:p-5">
-                {/* Card Header */}
-                <div className="flex items-center justify-between gap-3 pb-4 border-b border-[var(--lp-border)]/70">
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-10 items-center justify-center rounded-md border border-[var(--lp-cyan)]/20 bg-[var(--lp-cyan)]/10 text-[var(--lp-cyan)]">
-                      <Sparkles className="size-4" />
+                {/* Sleek Dark App Preview Surface */}
+                <div className="rounded-xl border border-[#1A4040]/80 bg-[#090D0E] p-4 sm:p-5 text-[#F3F5F4]">
+                  {/* Preview Header */}
+                  <div className="flex items-center justify-between pb-3.5">
+                    <span className="text-sm font-semibold tracking-tight text-[#F3F5F4]">
+                      Track The Trade
                     </span>
-                    <div>
-                      <p className="text-sm font-semibold text-[var(--lp-fg)]">
-                        Trade audit
+                    <span className="landing-mono text-[10px] uppercase tracking-wider text-[#697776]">
+                      Sample Workspace
+                    </span>
+                  </div>
+
+                  {/* 3 KPI Mini-Cards */}
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {/* Net P&L */}
+                    <div className="rounded-xl border border-[#1A4040]/80 bg-[#111A1A] p-3">
+                      <p className="text-[11px] font-medium text-[#A3ADAC]">
+                        Net P&amp;L
                       </p>
-                      <p className="landing-mono text-[11px] text-[var(--lp-muted-fg)]">
-                        LOG #0241 · TODAY 10:42
+                      <div className="mt-1.5 flex items-center gap-1.5">
+                        <span className="landing-mono text-sm sm:text-base font-bold text-[#34D399]">
+                          +$14,820
+                        </span>
+                        <TrendingUp
+                          className="h-3.5 w-3.5 shrink-0 text-[#34D399]"
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Win Rate with SVG Ring */}
+                    <div className="rounded-xl border border-[#1A4040]/80 bg-[#111A1A] p-3">
+                      <p className="text-[11px] font-medium text-[#A3ADAC]">
+                        Win Rate
                       </p>
+                      <div className="mt-1.5 flex items-center justify-between gap-1.5">
+                        <span className="landing-mono text-sm sm:text-base font-bold text-[#F3F5F4]">
+                          64.2%
+                        </span>
+                        <svg
+                          viewBox="0 0 32 32"
+                          className="h-6 w-6 shrink-0 -rotate-90"
+                          aria-hidden="true"
+                        >
+                          <circle
+                            cx="16"
+                            cy="16"
+                            r="12"
+                            fill="none"
+                            stroke="#1A4040"
+                            strokeWidth="3.5"
+                          />
+                          <circle
+                            cx="16"
+                            cy="16"
+                            r="12"
+                            fill="none"
+                            stroke="#34D399"
+                            strokeWidth="3.5"
+                            strokeLinecap="round"
+                            strokeDasharray="75.4"
+                            strokeDashoffset="27"
+                          />
+                        </svg>
+                      </div>
+                    </div>
+
+                    {/* Adherence Score with Gold Bar */}
+                    <div className="rounded-xl border border-[#1A4040]/80 bg-[#111A1A] p-3">
+                      <p className="text-[11px] font-medium text-[#A3ADAC] truncate">
+                        Adherence Score
+                      </p>
+                      <p className="mt-1.5 landing-mono text-sm sm:text-base font-bold text-[#EDCB5C]">
+                        92%
+                      </p>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#172222]">
+                        <div className="h-full w-[92%] rounded-full bg-[#EDCB5C]" />
+                      </div>
                     </div>
                   </div>
 
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--lp-primary)]/20 bg-[var(--lp-primary)]/10 px-2.5 py-1 landing-mono text-[10px] uppercase tracking-wider text-[var(--lp-primary)]">
-                    <span className="size-1.5 rounded-full bg-[var(--lp-primary)]" />
-                    LIVE LOG
+                  {/* Glowing Emerald Equity Curve SVG */}
+                  <div className="mt-3 rounded-xl border border-[#1A4040]/70 bg-[#0E1415] p-3">
+                    <svg
+                      viewBox="0 0 420 120"
+                      className="h-28 w-full overflow-visible"
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <linearGradient id="heroCurveFill" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#10B981" stopOpacity="0.32" />
+                          <stop offset="100%" stopColor="#10B981" stopOpacity="0.0" />
+                        </linearGradient>
+                      </defs>
+
+                      {/* Gridlines */}
+                      <line x1="0" y1="24" x2="420" y2="24" stroke="#1A4040" strokeOpacity="0.45" strokeWidth="1" />
+                      <line x1="0" y1="54" x2="420" y2="54" stroke="#1A4040" strokeOpacity="0.45" strokeWidth="1" />
+                      <line x1="0" y1="84" x2="420" y2="84" stroke="#1A4040" strokeOpacity="0.45" strokeWidth="1" />
+                      <line x1="70" y1="6" x2="70" y2="112" stroke="#1A4040" strokeOpacity="0.3" strokeWidth="1" />
+                      <line x1="160" y1="6" x2="160" y2="112" stroke="#1A4040" strokeOpacity="0.3" strokeWidth="1" />
+                      <line x1="250" y1="6" x2="250" y2="112" stroke="#1A4040" strokeOpacity="0.3" strokeWidth="1" />
+                      <line x1="340" y1="6" x2="340" y2="112" stroke="#1A4040" strokeOpacity="0.3" strokeWidth="1" />
+
+                      {/* Area fill */}
+                      <path
+                        d="M 8 106 C 32 94, 48 82, 68 82 C 88 82, 102 88, 124 76 C 146 64, 158 58, 182 58 C 204 58, 218 54, 240 50 C 264 46, 282 26, 304 26 C 326 26, 340 34, 364 24 C 382 16, 398 10, 412 6 L 412 114 L 8 114 Z"
+                        fill="url(#heroCurveFill)"
+                      />
+
+                      {/* Equity Curve Line */}
+                      <path
+                        d="M 8 106 C 32 94, 48 82, 68 82 C 88 82, 102 88, 124 76 C 146 64, 158 58, 182 58 C 204 58, 218 54, 240 50 C 264 46, 282 26, 304 26 C 326 26, 340 34, 364 24 C 382 16, 398 10, 412 6"
+                        fill="none"
+                        stroke="#34D399"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                      />
+
+                      {/* Data nodes */}
+                      {[
+                        [8, 106],
+                        [68, 82],
+                        [124, 76],
+                        [182, 58],
+                        [240, 50],
+                        [304, 26],
+                        [364, 24],
+                        [412, 6],
+                      ].map(([cx, cy], idx) => (
+                        <circle
+                          key={idx}
+                          cx={cx}
+                          cy={cy}
+                          r="3"
+                          fill="#34D399"
+                          stroke="#090D0E"
+                          strokeWidth="1.5"
+                        />
+                      ))}
+                    </svg>
+                  </div>
+
+                  {/* Pre-Trade Checklist Card */}
+                  <div className="mt-3 rounded-xl border border-[#1A4040]/80 bg-[#111A1A] p-3.5">
+                    <p className="text-xs font-semibold text-[#F3F5F4]">
+                      Pre-Trade Checklist
+                    </p>
+                    <ul className="mt-2.5 space-y-2">
+                      {HERO_CHECKLIST.map((item) => (
+                        <li
+                          key={item}
+                          className="flex items-center gap-2 text-xs text-[#A3ADAC]"
+                        >
+                          <Check
+                            className="h-3.5 w-3.5 shrink-0 text-[#34D399]"
+                            aria-hidden="true"
+                          />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 3-Column Feature Strip Directly Below Hero */}
+          <section id="features" className="pb-16 sm:pb-20">
+            <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+              <div className="grid gap-5 md:grid-cols-3">
+                {CORE_FEATURES.map((feature) => {
+                  const Icon = feature.icon;
+                  return (
+                    <div
+                      key={feature.title}
+                      className="rounded-2xl border border-[#DCEEE7] bg-white p-6 shadow-[0_14px_34px_-18px_rgba(15,36,48,0.12)] transition duration-200 hover:-translate-y-0.5 hover:border-[#BEE0D4]"
+                    >
+                      <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#DFF5EC] text-[#118C77]">
+                        <Icon className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      <h2 className="mt-4 text-lg font-bold text-[#0F2430]">
+                        {feature.title}
+                      </h2>
+                      <p className="mt-1.5 text-sm leading-relaxed text-[#475E6B]">
+                        {feature.description}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        </section>
+
+        {/* Interactive Sample Trade Audit & Journal Explanation */}
+        <section
+          id="demo-preview"
+          className="border-t border-[#DCEEE7] bg-white/80 py-16 sm:py-20"
+        >
+          <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-14 lg:px-8">
+            <div className="space-y-5">
+              <span className="inline-flex items-center rounded-full bg-[#DFF5EC] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#126E5B]">
+                STRUCTURED RULE AUDITING
+              </span>
+              <h2 className="text-3xl font-extrabold tracking-tight text-[#0F2430] sm:text-4xl">
+                Separate a disciplined loss from an avoidable mistake.
+              </h2>
+              <p className="text-base leading-relaxed text-[#475E6B]">
+                Every logged trade links directly to a strategy checklist. Grade
+                each rule as <strong className="text-[#0F2430]">Followed</strong>,{' '}
+                <strong className="text-[#0F2430]">Violated</strong>, or{' '}
+                <strong className="text-[#0F2430]">N/A</strong>—so non-applicable
+                market conditions never distort your real discipline score.
+              </p>
+
+              <div className="grid gap-3 pt-2 sm:grid-cols-3">
+                <div className="rounded-xl border border-[#DCEEE7] bg-[#F8FCFA] p-3.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#059669]">
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Followed
+                  </span>
+                  <p className="mt-1 text-xs text-[#5C7270]">
+                    Counted toward 100% plan adherence.
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#DCEEE7] bg-[#F8FCFA] p-3.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#DC2626]">
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    Violated
+                  </span>
+                  <p className="mt-1 text-xs text-[#5C7270]">
+                    Lowers adherence and surfaces leaks.
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#DCEEE7] bg-[#F8FCFA] p-3.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#475E6B]">
+                    <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                    N/A
+                  </span>
+                  <p className="mt-1 text-xs text-[#5C7270]">
+                    Excluded fairly when rule doesn&apos;t apply.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Interactive Sample Trade Audit Card */}
+            <div className="rounded-2xl border border-[#DCEEE7] bg-white p-5 sm:p-6 shadow-[0_20px_50px_-18px_rgba(15,36,48,0.12)]">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCEEE7] pb-4">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#DFF5EC] text-[#118C77]">
+                    <ClipboardCheck className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-bold text-[#0F2430]">
+                      Interactive Sample Trade Audit
+                    </p>
+                    <p className="landing-mono text-[11px] text-[#5C7270]">
+                      London Breakout · Sample #0241
+                    </p>
+                  </div>
+                </div>
+
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#BEE0D4] bg-[#ECF8F3] px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-[#126E5B]">
+                  Illustrative Example — Not Live Account Data
+                </span>
+              </div>
+
+              {/* Instrument & Live Calculated P&L */}
+              <div className="flex flex-wrap items-center justify-between gap-4 py-4">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5C7270]">
+                    Instrument
+                  </p>
+                  <p className="mt-0.5 text-xl font-bold text-[#0F2430]">
+                    XAUUSD{' '}
+                    <span className="text-sm font-medium text-[#5C7270]">
+                      · Long
+                    </span>
+                  </p>
+                </div>
+
+                <div className="text-right">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5C7270]">
+                    Simulated Net P&amp;L
+                  </p>
+                  <p className="mt-0.5 landing-mono text-xl font-bold text-[#059669]">
+                    {formatSignedCurrency(samplePnl.netPnl, 'USD')}
+                  </p>
+                </div>
+              </div>
+
+              {/* Stats Strip */}
+              <div className="grid grid-cols-3 divide-x divide-[#DCEEE7] rounded-xl border border-[#DCEEE7] bg-[#F8FCFA] py-3">
+                <div className="px-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#5C7270]">
+                    Entry
+                  </p>
+                  <p className="mt-0.5 landing-mono text-sm font-semibold text-[#0F2430]">
+                    2,330.50
+                  </p>
+                </div>
+                <div className="px-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#5C7270]">
+                    Exit
+                  </p>
+                  <p className="mt-0.5 landing-mono text-sm font-semibold text-[#0F2430]">
+                    2,351.50
+                  </p>
+                </div>
+                <div className="px-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#5C7270]">
+                    Size
+                  </p>
+                  <p className="mt-0.5 landing-mono text-sm font-semibold text-[#0F2430]">
+                    {positionSize} oz
+                  </p>
+                </div>
+              </div>
+
+              {/* Interactive Checklist */}
+              <div className="mt-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#475E6B]">
+                    Toggle Rules to Test Adherence
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
+                      isFullAdherence
+                        ? 'bg-[#DFF5EC] text-[#118C77]'
+                        : 'bg-[#FEE2E2] text-[#DC2626]'
+                    }`}
+                  >
+                    {isFullAdherence ? '100% Rule Adherence' : 'Rules Broken'}
                   </span>
                 </div>
 
-                {/* Instrument & P&L Row */}
-                <div className="flex items-start justify-between gap-4 py-4">
-                  <div>
-                    <p className="landing-mono text-[10px] uppercase tracking-wider text-[var(--lp-muted-fg)]">
-                      INSTRUMENT
-                    </p>
-                    <p className="mt-0.5 text-xl font-semibold text-[var(--lp-fg)]">
-                      XAUUSD{' '}
-                      <span className="text-base font-normal text-[var(--lp-muted-fg)]">
-                        · Long
-                      </span>
-                    </p>
-                    <p className="text-xs text-[var(--lp-muted-fg)]">
-                      Gold · London session
-                    </p>
-                  </div>
-
-                  <div className="text-right">
-                    <p className="landing-mono text-[10px] uppercase tracking-wider text-[var(--lp-muted-fg)]">
-                      NET P&amp;L
-                    </p>
-                    <p className="mt-0.5 landing-mono text-xl font-semibold text-[var(--lp-primary)]">
-                      +${netPnl.toFixed(2)}
-                    </p>
-                  </div>
-                </div>
-
-                {/* 3-Column Stats Strip */}
-                <div className="grid grid-cols-3 divide-x divide-[var(--lp-border)] rounded-md border border-[var(--lp-border)]/80 bg-[var(--lp-bg)]/60 py-3">
-                  <div className="px-3">
-                    <p className="landing-mono text-[10px] uppercase tracking-wider text-[var(--lp-muted-fg)]">
-                      ENTRY
-                    </p>
-                    <p className="mt-0.5 landing-mono text-sm font-medium text-[var(--lp-fg)]">
-                      2,330.50
-                    </p>
-                  </div>
-                  <div className="px-3">
-                    <p className="landing-mono text-[10px] uppercase tracking-wider text-[var(--lp-muted-fg)]">
-                      EXIT
-                    </p>
-                    <p className="mt-0.5 landing-mono text-sm font-medium text-[var(--lp-fg)]">
-                      2,351.50
-                    </p>
-                  </div>
-                  <div className="px-3">
-                    <p className="landing-mono text-[10px] uppercase tracking-wider text-[var(--lp-muted-fg)]">
-                      POSITION
-                    </p>
-                    <p className="mt-0.5 landing-mono text-sm font-medium text-[var(--lp-fg)]">
-                      {positionOz} oz
-                    </p>
-                  </div>
-                </div>
-
-                {/* Strategy Checklist */}
-                <div className="mt-4 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="landing-mono text-[10px] uppercase tracking-wider text-[var(--lp-muted-fg)]">
-                        STRATEGY CHECKLIST
-                      </span>
-                      <span className="text-xs font-medium text-[var(--lp-fg)]">
-                        London pullback setup
-                      </span>
-                    </div>
-
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 landing-mono text-[10px] uppercase tracking-wider ${
-                        isFullAdherence
-                          ? 'border-[var(--lp-primary)]/25 bg-[var(--lp-primary)]/10 text-[var(--lp-primary)]'
-                          : 'border-[var(--lp-rose)]/30 bg-[var(--lp-rose)]/10 text-[var(--lp-rose)]'
-                      }`}
-                    >
-                      {isFullAdherence ? '100% RULE ADHERENCE' : 'RULE BROKEN'}
-                    </span>
-                  </div>
-
-                  <div className="divide-y divide-[var(--lp-border)]/70 rounded-md border border-[var(--lp-border)]/80 bg-[var(--lp-bg)]/50 px-3">
-                    {auditRules.map((rule) => (
-                      <button
-                        key={rule.id}
-                        type="button"
-                        aria-pressed={rule.followed}
-                        onClick={() => toggleRule(rule.id)}
-                        className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition hover:opacity-90 cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <span
-                            className={`flex size-5 items-center justify-center rounded border transition ${
-                              rule.followed
-                                ? 'border-[var(--lp-primary)]/40 bg-[var(--lp-primary)]/15 text-[var(--lp-primary)]'
-                                : 'border-[var(--lp-rose)]/40 bg-[var(--lp-rose)]/10 text-transparent'
-                            }`}
-                          >
-                            <Check className="size-3.5" />
-                          </span>
-                          <span className="text-sm text-[var(--lp-fg)]">
-                            {rule.label}
-                          </span>
-                        </span>
-
-                        <span
-                          className={`landing-mono text-[10px] uppercase tracking-wider ${
-                            rule.followed
-                              ? 'text-[var(--lp-primary)]'
-                              : 'text-[var(--lp-rose)]'
-                          }`}
-                        >
-                          {rule.followed ? 'VERIFIED' : 'REVIEW'}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Card Footer: Adherence Bar + Stepper */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-[var(--lp-border)]/70">
-                  <div className="flex-1 min-w-[180px] space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-[var(--lp-muted-fg)]">
-                        Adherence score
-                      </span>
-                      <span
-                        className={`landing-mono font-semibold ${
-                          isFullAdherence
-                            ? 'text-[var(--lp-primary)]'
-                            : 'text-[var(--lp-rose)]'
-                        }`}
-                      >
-                        {adherenceScore}%
-                      </span>
-                    </div>
-                    <div
-                      role="progressbar"
-                      aria-valuenow={adherenceScore}
-                      aria-valuemin={0}
-                      aria-valuemax={100}
-                      className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--lp-secondary)]"
-                    >
+                <div className="divide-y divide-[#DCEEE7] rounded-xl border border-[#DCEEE7] bg-[#F8FCFA]">
+                  {auditRules.map((rule) => {
+                    const currentStatus = rule.status ?? (rule.followed ? 'followed' : 'violated');
+                    return (
                       <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          isFullAdherence
-                            ? 'bg-[var(--lp-primary)]'
-                            : 'bg-[var(--lp-rose)]'
-                        }`}
-                        style={{ width: `${adherenceScore}%` }}
-                      />
-                    </div>
-                  </div>
+                        key={rule.id}
+                        className="flex flex-col gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <span className="text-xs sm:text-sm font-medium text-[#0F2430]">
+                          {rule.label}
+                        </span>
+                        <div
+                          role="group"
+                          aria-label={`Audit status for ${rule.label}`}
+                          className="inline-flex shrink-0 items-center rounded-lg border border-[#DCEEE7] bg-white p-0.5 text-[11px] font-semibold"
+                        >
+                          {(['followed', 'violated', 'na'] as RuleAuditStatus[]).map(
+                            (statusOption) => {
+                              const active = currentStatus === statusOption;
+                              const activeClass =
+                                statusOption === 'followed'
+                                  ? 'bg-[#118C77] text-white'
+                                  : statusOption === 'violated'
+                                  ? 'bg-[#DC2626] text-white'
+                                  : 'bg-[#475E6B] text-white';
+                              const labelText =
+                                statusOption === 'followed'
+                                  ? 'Followed'
+                                  : statusOption === 'violated'
+                                  ? 'Violated'
+                                  : 'N/A';
 
-                  <div className="inline-flex items-center rounded-md border border-[var(--lp-border)] bg-[var(--lp-bg)]/80">
-                    <button
-                      type="button"
-                      aria-label="Decrease position size"
-                      onClick={() => adjustPosition(-1)}
-                      className="flex h-8 w-8 items-center justify-center text-[var(--lp-muted-fg)] hover:text-[var(--lp-fg)] transition cursor-pointer"
-                    >
-                      <Minus className="size-3.5" />
-                    </button>
-                    <span className="px-2.5 landing-mono text-xs text-[var(--lp-fg)]">
-                      {positionOz} oz
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Increase position size"
-                      onClick={() => adjustPosition(1)}
-                      className="flex h-8 w-8 items-center justify-center text-[var(--lp-muted-fg)] hover:text-[var(--lp-fg)] transition cursor-pointer"
-                    >
-                      <Plus className="size-3.5" />
-                    </button>
-                  </div>
+                              return (
+                                <button
+                                  key={statusOption}
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() => updateRuleStatus(rule.id, statusOption)}
+                                  className={`rounded-md px-2 py-1 transition cursor-pointer ${
+                                    active
+                                      ? activeClass
+                                      : 'text-[#5C7270] hover:text-[#0F2430]'
+                                  }`}
+                                >
+                                  {labelText}
+                                </button>
+                              );
+                            }
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
-              <p className="mt-3 hidden sm:block text-center landing-mono text-[10px] uppercase tracking-widest text-[var(--lp-muted-fg)]/80">
-                Discipline is measurable.
-              </p>
+              {/* Footer Bar: Live Adherence + Position Stepper */}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-[#DCEEE7] pt-4">
+                <div className="min-w-[170px] flex-1 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-[#5C7270]">
+                      Adherence Score
+                    </span>
+                    <span
+                      className={`landing-mono font-bold ${
+                        isFullAdherence ? 'text-[#118C77]' : 'text-[#DC2626]'
+                      }`}
+                    >
+                      {adherenceScore}%
+                    </span>
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-label="Sample adherence score"
+                    aria-valuenow={adherenceScore}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    className="h-2 w-full overflow-hidden rounded-full bg-[#ECF8F3]"
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        isFullAdherence ? 'bg-[#118C77]' : 'bg-[#DC2626]'
+                      }`}
+                      style={{ width: `${adherenceScore}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="inline-flex items-center rounded-xl border border-[#DCEEE7] bg-[#F8FCFA]">
+                    <button
+                      type="button"
+                      aria-label="Decrease sample position size"
+                      onClick={() => adjustPosition(-5)}
+                      className="flex h-8 w-8 items-center justify-center text-[#475E6B] hover:text-[#0F2430] transition cursor-pointer"
+                    >
+                      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <span className="px-2.5 landing-mono text-xs font-semibold text-[#0F2430]">
+                      {positionSize} oz
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Increase sample position size"
+                      onClick={() => adjustPosition(5)}
+                      className="flex h-8 w-8 items-center justify-center text-[#475E6B] hover:text-[#0F2430] transition cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={resetSampleAudit}
+                    aria-label="Reset sample trade audit"
+                    className="inline-flex h-8 items-center gap-1 rounded-xl border border-[#DCEEE7] bg-white px-2.5 text-xs font-medium text-[#475E6B] hover:border-[#BEE0D4] hover:text-[#0F2430] transition cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    <span>Reset</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* Features Section */}
-        <section id="features" className="py-16 sm:py-20 lg:py-24">
+        {/* Strategy Builder Demonstration */}
+        <section id="strategy-builder" className="py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl">
-              <p className="landing-mono text-xs uppercase tracking-wider text-[var(--lp-cyan)]">
-                A clearer read on your process
-              </p>
-              <h2 className="mt-2 text-3xl font-semibold tracking-tight text-[var(--lp-fg)] sm:text-4xl">
-                Trade the plan. Learn from the numbers.
+              <span className="inline-flex items-center rounded-full bg-[#DFF5EC] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#126E5B]">
+                VISUAL STRATEGY BUILDER
+              </span>
+              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#0F2430] sm:text-4xl">
+                Build checklists or conditional logic playbooks.
               </h2>
-              <p className="mt-3 text-base leading-7 text-[var(--lp-muted-fg)]">
-                One place to define what a good trade looks like, then check
-                whether you followed through.
+              <p className="mt-3 text-base leading-relaxed text-[#475E6B]">
+                Structure each setup in a 5-step checklist or compose nested{' '}
+                <span className="landing-mono font-semibold text-[#0F2430]">
+                  IF / AND / OR / THEN / RISK
+                </span>{' '}
+                blocks—with zero rigid templates forcing how you trade.
               </p>
             </div>
 
-            <div className="mt-10 grid gap-4 md:grid-cols-3">
-              {FEATURES.map((feature) => {
-                const Icon = feature.icon;
-                return (
-                  <div
-                    key={feature.index}
-                    className="group rounded-lg border border-[var(--lp-border)] bg-[var(--lp-card)]/55 p-5 sm:p-6 transition duration-200 hover:-translate-y-1 hover:border-[var(--lp-primary)]/40 hover:bg-[var(--lp-card)]"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="flex size-10 items-center justify-center rounded-md border border-[var(--lp-cyan)]/20 bg-[var(--lp-cyan)]/10 text-[var(--lp-cyan)] transition group-hover:border-[var(--lp-primary)]/25 group-hover:bg-[var(--lp-primary)]/10 group-hover:text-[var(--lp-primary)]">
-                        <Icon className="size-5" />
-                      </span>
-                      <span className="landing-mono text-xs text-[var(--lp-muted-fg)]">
-                        {feature.index}
-                      </span>
-                    </div>
-                    <h3 className="mt-5 text-lg font-semibold text-[var(--lp-fg)]">
-                      {feature.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-[var(--lp-muted-fg)]">
-                      {feature.description}
+            <div className="mt-10 grid gap-6 lg:grid-cols-2">
+              {/* Left Card: 5-Step Simple Checklist Workflow */}
+              <div className="rounded-2xl border border-[#DCEEE7] bg-white p-6 shadow-[0_14px_34px_-18px_rgba(15,36,48,0.10)]">
+                <div className="flex items-center justify-between border-b border-[#DCEEE7] pb-4">
+                  <div>
+                    <p className="text-sm font-bold text-[#0F2430]">
+                      5-Step Structured Checklist
+                    </p>
+                    <p className="text-xs text-[#5C7270]">
+                      Clean guided setup for repeatable execution
                     </p>
                   </div>
-                );
-              })}
+                  <span className="rounded-full bg-[#ECF8F3] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#118C77]">
+                    Simple Mode
+                  </span>
+                </div>
+
+                <ol className="mt-4 space-y-3">
+                  {STRATEGY_STEPS.map((item) => (
+                    <li
+                      key={item.step}
+                      className="flex items-start gap-3 rounded-xl border border-[#DCEEE7] bg-[#F8FCFA] p-3.5"
+                    >
+                      <span className="landing-mono flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#DFF5EC] text-xs font-bold text-[#118C77]">
+                        {item.step}
+                      </span>
+                      <div>
+                        <p className="text-sm font-bold text-[#0F2430]">
+                          {item.title}
+                        </p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-[#475E6B]">
+                          {item.detail}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              {/* Right Card: Conditional Logic Tree */}
+              <div className="rounded-2xl border border-[#DCEEE7] bg-white p-6 shadow-[0_14px_34px_-18px_rgba(15,36,48,0.10)]">
+                <div className="flex items-center justify-between border-b border-[#DCEEE7] pb-4">
+                  <div>
+                    <p className="text-sm font-bold text-[#0F2430]">
+                      Conditional Logic Playbook
+                    </p>
+                    <p className="text-xs text-[#5C7270]">
+                      Illustrative multi-condition setup tree
+                    </p>
+                  </div>
+                  <span className="rounded-full bg-[#ECF8F3] px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#118C77]">
+                    Advanced Mode
+                  </span>
+                </div>
+
+                <div className="mt-4 space-y-3">
+                  {CONDITIONAL_LOGIC_PREVIEW.map((block) => (
+                    <div
+                      key={block.badge}
+                      className="flex items-start gap-3 rounded-xl border border-[#DCEEE7] bg-[#F8FCFA] p-3.5"
+                    >
+                      <span
+                        className={`landing-mono inline-flex h-7 w-14 shrink-0 items-center justify-center rounded-lg border text-[11px] font-bold ${block.badgeClass}`}
+                      >
+                        {block.badge}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#0F2430]">
+                          {block.title}
+                        </p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-[#475E6B]">
+                          {block.rule}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* How It Works Section */}
+        {/* P&L Analytics Demonstration */}
         <section
-          id="how-it-works"
-          className="border-y border-[var(--lp-border)]/70 bg-[var(--lp-card)]/20 py-16 sm:py-20"
+          id="analytics"
+          className="border-t border-[#DCEEE7] bg-white/80 py-16 sm:py-20"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <p className="landing-mono text-xs uppercase tracking-wider text-[var(--lp-cyan)]">
-                  How it works
-                </p>
-                <h2 className="mt-2 text-3xl font-semibold tracking-tight text-[var(--lp-fg)] sm:text-4xl">
-                  A simple loop. Better feedback.
+              <div className="max-w-2xl">
+                <span className="inline-flex items-center rounded-full bg-[#DFF5EC] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#126E5B]">
+                  P&amp;L &amp; DISCIPLINE ANALYTICS
+                </span>
+                <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#0F2430] sm:text-4xl">
+                  See exactly what following your plan is worth.
                 </h2>
+                <p className="mt-2 text-base text-[#475E6B]">
+                  Compare rule-adherent trades against off-plan impulses alongside
+                  drawdown, profit factor, and strategy-level performance.
+                </p>
               </div>
-              <p className="max-w-md text-sm text-[var(--lp-muted-fg)]">
-                Turn each trade into useful information about the strategy you
-                actually followed.
-              </p>
+              <span className="inline-flex self-start rounded-full border border-[#DCEEE7] bg-[#F8FCFA] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#475E6B]">
+                Illustrative Example
+              </span>
             </div>
 
-            <div className="mt-10 grid divide-y divide-[var(--lp-border)] md:grid-cols-3 md:divide-x md:divide-y-0">
-              {STEPS.map((item) => {
+            {/* Adherent vs Non-Adherent Comparison */}
+            <div className="mt-8 grid gap-5 md:grid-cols-2">
+              <div className="rounded-2xl border border-[#BEE0D4] bg-[#ECF8F3]/75 p-6">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#126E5B]">
+                    100% Rule-Adherent Trades
+                  </span>
+                  <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#118C77]">
+                    62 Trades
+                  </span>
+                </div>
+                <p className="mt-3 landing-mono text-3xl font-extrabold text-[#059669]">
+                  +$18,450.00
+                </p>
+                <div className="mt-4 grid grid-cols-3 gap-3 border-t border-[#BEE0D4]/70 pt-4 text-xs">
+                  <div>
+                    <p className="text-[#5C7270]">Win Rate</p>
+                    <p className="mt-0.5 landing-mono font-bold text-[#0F2430]">
+                      68.4%
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[#5C7270]">Profit Factor</p>
+                    <p className="mt-0.5 landing-mono font-bold text-[#0F2430]">
+                      2.42
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[#5C7270]">Avg Trade</p>
+                    <p className="mt-0.5 landing-mono font-bold text-[#059669]">
+                      +$297.58
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#DCEEE7] bg-white p-6">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#B91C1C]">
+                    Off-Plan / Rule-Broken Trades
+                  </span>
+                  <span className="rounded-full bg-[#FEF2F2] px-2.5 py-0.5 text-[11px] font-bold text-[#DC2626]">
+                    14 Trades
+                  </span>
+                </div>
+                <p className="mt-3 landing-mono text-3xl font-extrabold text-[#DC2626]">
+                  -$3,630.00
+                </p>
+                <div className="mt-4 grid grid-cols-3 gap-3 border-t border-[#DCEEE7] pt-4 text-xs">
+                  <div>
+                    <p className="text-[#5C7270]">Win Rate</p>
+                    <p className="mt-0.5 landing-mono font-bold text-[#0F2430]">
+                      31.0%
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[#5C7270]">Profit Factor</p>
+                    <p className="mt-0.5 landing-mono font-bold text-[#0F2430]">
+                      0.64
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-[#5C7270]">Avg Trade</p>
+                    <p className="mt-0.5 landing-mono font-bold text-[#DC2626]">
+                      -$259.29
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Key Summary Strip + Breakdown Table */}
+            <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+              <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#DCEEE7] bg-[#F8FCFA] p-5">
+                <div className="rounded-xl border border-[#DCEEE7] bg-white p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5C7270]">
+                    Profit Factor
+                  </p>
+                  <p className="mt-1 landing-mono text-2xl font-bold text-[#0F2430]">
+                    2.18
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#DCEEE7] bg-white p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5C7270]">
+                    Max Drawdown
+                  </p>
+                  <p className="mt-1 landing-mono text-2xl font-bold text-[#DC2626]">
+                    $1,420
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#DCEEE7] bg-white p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5C7270]">
+                    Realized Avg R:R
+                  </p>
+                  <p className="mt-1 landing-mono text-2xl font-bold text-[#118C77]">
+                    1.94R
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[#DCEEE7] bg-white p-4">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#5C7270]">
+                    Expectancy
+                  </p>
+                  <p className="mt-1 landing-mono text-2xl font-bold text-[#059669]">
+                    +$195
+                  </p>
+                </div>
+              </div>
+
+              <div className="min-w-0 overflow-x-auto rounded-2xl border border-[#DCEEE7] bg-white">
+                <table className="w-full min-w-[460px] text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#DCEEE7] bg-[#F8FCFA] text-[11px] font-bold uppercase tracking-wider text-[#5C7270]">
+                      <th className="px-4 py-3">Segment</th>
+                      <th className="px-4 py-3">Type</th>
+                      <th className="px-4 py-3 text-right">Trades</th>
+                      <th className="px-4 py-3 text-right">Win %</th>
+                      <th className="px-4 py-3 text-right">Adherence</th>
+                      <th className="px-4 py-3 text-right">Net P&amp;L</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#DCEEE7]">
+                    {ANALYTICS_BREAKDOWN_ROWS.map((row) => (
+                      <tr key={row.name} className="hover:bg-[#F8FCFA]">
+                        <td className="px-4 py-3 font-semibold text-[#0F2430]">
+                          {row.name}
+                        </td>
+                        <td className="px-4 py-3 text-[#5C7270]">{row.category}</td>
+                        <td className="px-4 py-3 text-right landing-mono text-[#0F2430]">
+                          {row.trades}
+                        </td>
+                        <td className="px-4 py-3 text-right landing-mono text-[#0F2430]">
+                          {row.winRate}
+                        </td>
+                        <td className="px-4 py-3 text-right landing-mono text-[#118C77]">
+                          {row.adherence}
+                        </td>
+                        <td
+                          className={`px-4 py-3 text-right landing-mono font-bold ${
+                            row.positive ? 'text-[#059669]' : 'text-[#DC2626]'
+                          }`}
+                        >
+                          {row.netPnl}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* How It Works (3 Steps) */}
+        <section id="how-it-works" className="py-16 sm:py-20">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="max-w-2xl">
+              <span className="inline-flex items-center rounded-full bg-[#DFF5EC] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#126E5B]">
+                HOW IT WORKS
+              </span>
+              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#0F2430] sm:text-4xl">
+                Three steps from setup rules to cleaner execution.
+              </h2>
+            </div>
+
+            <div className="mt-10 grid gap-5 md:grid-cols-3">
+              {HOW_IT_WORKS_STEPS.map((item) => {
                 const Icon = item.icon;
                 return (
                   <div
                     key={item.step}
-                    className="py-6 first:pt-0 last:pb-0 md:px-6 md:py-2 md:first:pl-0 md:last:pr-0 flex flex-col justify-between"
+                    className="rounded-2xl border border-[#DCEEE7] bg-white p-6 shadow-xs"
                   >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="flex size-10 items-center justify-center rounded-md bg-[var(--lp-secondary)] text-[var(--lp-cyan)]">
-                          <Icon className="size-5" />
-                        </span>
-                        <span className="landing-mono text-xs text-[var(--lp-muted-fg)]">
-                          {item.step}
-                        </span>
-                      </div>
-                      <h3 className="mt-5 text-lg font-semibold text-[var(--lp-fg)]">
-                        {item.title}
-                      </h3>
-                      <p className="mt-2 text-sm leading-relaxed text-[var(--lp-muted-fg)]">
-                        {item.description}
-                      </p>
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-[#DFF5EC] text-[#118C77]">
+                        <Icon className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      <span className="landing-mono text-xs font-bold text-[#5C7270]">
+                        STEP {item.step}
+                      </span>
                     </div>
-                    {item.showArrow && (
-                      <div className="mt-5 hidden md:block text-[var(--lp-primary)]/70">
-                        <ArrowRight className="size-4" />
-                      </div>
-                    )}
+                    <h3 className="mt-4 text-lg font-bold text-[#0F2430]">
+                      {item.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-[#475E6B]">
+                      {item.description}
+                    </p>
                   </div>
                 );
               })}
@@ -677,44 +1290,81 @@ export default function LandingPage({
           </div>
         </section>
 
-        {/* Bottom CTA Banner */}
+        {/* Account & Privacy Information */}
+        <section
+          id="privacy"
+          className="border-t border-[#DCEEE7] bg-white/80 py-16 sm:py-20"
+        >
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="max-w-2xl">
+              <span className="inline-flex items-center rounded-full bg-[#DFF5EC] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-[#126E5B]">
+                ACCOUNT &amp; PRIVACY
+              </span>
+              <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-[#0F2430] sm:text-4xl">
+                Built for private, row-isolated record keeping.
+              </h2>
+              <p className="mt-2 text-base text-[#475E6B]">
+                Your strategies, trade history, and notes remain strictly private
+                inside your authenticated Supabase workspace.
+              </p>
+            </div>
+
+            <div className="mt-10 grid gap-5 md:grid-cols-3">
+              {PRIVACY_PILLARS.map((pillar) => {
+                const Icon = pillar.icon;
+                return (
+                  <div
+                    key={pillar.title}
+                    className="rounded-2xl border border-[#DCEEE7] bg-[#F8FCFA] p-6"
+                  >
+                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white border border-[#DCEEE7] text-[#118C77]">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </span>
+                    <h3 className="mt-4 text-base font-bold text-[#0F2430]">
+                      {pillar.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-[#475E6B]">
+                      {pillar.description}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* Registration CTA */}
         <section className="py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="relative overflow-hidden rounded-lg border border-[var(--lp-primary)]/20 bg-[var(--lp-card)] px-6 py-9 sm:px-10 sm:py-12">
-              <div
-                aria-hidden="true"
-                className="cta-glow pointer-events-none absolute inset-y-0 right-0 w-2/3"
-              />
-              <div className="relative grid gap-8 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
-                <div>
-                  <p className="landing-mono text-xs uppercase tracking-wider text-[var(--lp-primary)]">
-                    Make your next trade count twice
+            <div className="rounded-3xl border border-[#BEE0D4] bg-white px-6 py-10 sm:px-10 sm:py-12 shadow-[0_24px_60px_-24px_rgba(17,140,119,0.22)]">
+              <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+                <div className="max-w-xl">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#118C77]">
+                    Start auditing your edge
                   </p>
-                  <h2 className="mt-2 text-3xl font-semibold tracking-tight text-[var(--lp-fg)] sm:text-4xl">
-                    Create your free account.
+                  <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-[#0F2430] sm:text-4xl">
+                    Create your free trading journal.
                   </h2>
-                  <p className="mt-2 text-sm text-[var(--lp-muted-fg)] sm:text-base">
-                    Start with your rules. Build a journal that helps you stick
-                    to them.
+                  <p className="mt-2 text-sm sm:text-base text-[#475E6B]">
+                    Define your rules, grade every execution, and let real P&amp;L
+                    data show what works.
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
                   <Link
                     href={isAuthenticated ? '/dashboard' : '/signup'}
-                    className="inline-flex h-11 items-center gap-2 rounded-md bg-[var(--lp-primary)] px-5 text-sm font-semibold text-[var(--lp-primary-fg)] transition hover:brightness-110"
+                    className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#118C77] px-5 text-sm font-semibold text-white whitespace-nowrap shadow-sm transition hover:bg-[#0D7462]"
                   >
                     <span>
-                      {isAuthenticated
-                        ? 'Open Your Dashboard'
-                        : 'Create Your Free Account'}
+                      {isAuthenticated ? 'Open Dashboard' : 'Create Free Account'}
                     </span>
-                    <ArrowUpRight className="size-4" />
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                   {!isAuthenticated && (
                     <Link
                       href="/login"
-                      className="inline-flex h-11 items-center rounded-md border border-[var(--lp-input)] bg-[var(--lp-bg)] px-5 text-sm font-medium text-[var(--lp-fg)] transition hover:bg-[var(--lp-secondary)]"
+                      className="inline-flex h-11 items-center rounded-xl border border-[#DCEEE7] bg-[#F8FCFA] px-5 text-sm font-semibold text-[#0F2430] whitespace-nowrap transition hover:border-[#BEE0D4] hover:bg-white"
                     >
                       Log In
                     </Link>
@@ -726,26 +1376,38 @@ export default function LandingPage({
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="border-t border-[var(--lp-border)]/70">
-        <div className="mx-auto flex w-full flex-col gap-3 px-4 py-6 text-xs text-[var(--lp-muted-fg)] sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-[var(--lp-fg)] font-medium"
-          >
-            <BrandLogo size="sm" />
-          </Link>
-          <div className="flex items-center gap-4">
-            <p>Trade with a plan. Review with clarity.</p>
-            <button
-              type="button"
-              onClick={handleReplayVideo}
-              className="inline-flex items-center gap-1.5 rounded-md border border-[var(--lp-border)] px-2.5 py-1 text-[11px] font-medium text-[var(--lp-muted-fg)] hover:border-[var(--lp-primary)] hover:text-[var(--lp-fg)] transition cursor-pointer"
-            >
-              <RotateCcw className="size-3" />
-              <span>Replay Video</span>
-            </button>
+      {/* Clean Professional Footer */}
+      <footer className="border-t border-[#DCEEE7] bg-white">
+        <div className="mx-auto flex max-w-7xl flex-col gap-5 px-4 py-8 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
+          <div className="flex flex-col gap-2">
+            <Link href="/" className="inline-flex items-center self-start">
+              <BrandLogo size="sm" variant="landing" />
+            </Link>
+            <p className="text-xs text-[#5C7270]">
+              Private by default · RLS-isolated Supabase storage · Excel (.xlsx) export anytime
+            </p>
           </div>
+
+          <nav
+            aria-label="Footer navigation"
+            className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-medium text-[#475E6B]"
+          >
+            {NAV_LINKS.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                className="hover:text-[#0F2430] transition-colors"
+              >
+                {item.label}
+              </a>
+            ))}
+            <Link
+              href={isAuthenticated ? '/dashboard' : '/login'}
+              className="font-semibold text-[#118C77] hover:text-[#0D7462] transition-colors"
+            >
+              {isAuthenticated ? 'Dashboard' : 'Log In'}
+            </Link>
+          </nav>
         </div>
       </footer>
     </div>

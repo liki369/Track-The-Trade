@@ -6,7 +6,7 @@ export function exportTradesToExcel(
   trades: Trade[],
   currency: Currency = 'USD'
 ): void {
-  const rows = buildTradeExportRows(trades, currency);
+  const rows = buildTradeExportRows(trades, currency, 'local');
   const worksheet = XLSX.utils.json_to_sheet(rows);
   worksheet['!cols'] = [
     { wch: 12 }, // Date
