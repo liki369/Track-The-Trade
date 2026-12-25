@@ -1,6 +1,9 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  outputFileTracingIncludes: {
+    '/api/assets/**': ['./data/xauusd_2016_2025_volume_daily.json'],
+  },
   images: {
     remotePatterns: [
       {

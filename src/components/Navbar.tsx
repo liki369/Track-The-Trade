@@ -8,6 +8,7 @@ import {
   BarChart3,
   BookOpen,
   ChevronDown,
+  Compass,
   LayoutDashboard,
   Layers,
   Loader2,
@@ -29,6 +30,7 @@ const NAV_ITEMS = [
   { href: '/trades', label: 'Trade Journal', icon: BookOpen },
   { href: '/strategies', label: 'Strategies', icon: Layers },
   { href: '/analytics', label: 'P&L Analytics', icon: BarChart3 },
+  { href: '/research', label: 'Market Research', icon: Compass },
   { href: '/profile', label: 'Settings', icon: Settings },
 ];
 
