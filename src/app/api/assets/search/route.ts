@@ -66,5 +66,13 @@ export async function GET(request: NextRequest) {
     console.error('[asset-search]', err instanceof Error ? err.message : String(err));
   }
 
-  return NextResponse.json({ results: results.slice(0, 10) });
+  const resultsList = results.slice(0, 10);
+  return NextResponse.json(
+    { results: resultsList },
+    {
+      headers: {
+        'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+      },
+    }
+  );
 }

@@ -9,6 +9,7 @@ import {
   BookOpen,
   ChevronDown,
   Compass,
+  Globe,
   LayoutDashboard,
   Layers,
   Loader2,
@@ -31,6 +32,7 @@ const NAV_ITEMS = [
   { href: '/strategies', label: 'Strategies', icon: Layers },
   { href: '/analytics', label: 'P&L Analytics', icon: BarChart3 },
   { href: '/research', label: 'Market Research', icon: Compass },
+  { href: '/macro', label: 'Macro Feed', icon: Globe },
   { href: '/profile', label: 'Settings', icon: Settings },
 ];
 

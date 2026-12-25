@@ -95,6 +95,8 @@ function classifyRegime(surgePct: number): { id: string; label: string } {
   return { id: 'high', label: 'High Activity Surge' };
 }
 
+const clientAssetCache = new Map<string, VolumeDatasetPayload>();
+
 interface VolumeSurgePlannerProps {
   selectedSymbol: string;
   onSelectSymbol: (symbol: string) => void;
@@ -148,9 +150,22 @@ export function VolumeSurgePlanner({
   const histChartRef = useRef<PlotlyChartHandle | null>(null);
 
   useEffect(() => {
+    const key = selectedSymbol.trim().toUpperCase();
+    const cached = clientAssetCache.get(key);
+    if (cached) {
+      const id = window.setTimeout(() => {
+        setFetchState({ symbol: selectedSymbol, payload: cached, error: null });
+        setEntryInput(cached.latestClose.toFixed(cached.priceDecimals));
+      }, 0);
+      return () => window.clearTimeout(id);
+    }
+
+    const controller = new AbortController();
     let cancelled = false;
 
-    fetch(`/api/assets/daily?symbol=${encodeURIComponent(selectedSymbol)}`)
+    fetch(`/api/assets/daily?symbol=${encodeURIComponent(selectedSymbol)}`, {
+      signal: controller.signal,
+    })
       .then(async (res) => {
         const data = (await res.json()) as VolumeDatasetPayload & { error?: string };
         if (!res.ok) throw new Error(data.error || `Unable to load free data for ${selectedSymbol}.`);
@@ -158,12 +173,14 @@ export function VolumeSurgePlanner({
       })
       .then((data) => {
         if (!cancelled) {
+          clientAssetCache.set(key, data);
+          clientAssetCache.set(data.symbol.toUpperCase(), data);
           setFetchState({ symbol: selectedSymbol, payload: data, error: null });
           setEntryInput(data.latestClose.toFixed(data.priceDecimals));
         }
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && !(err instanceof DOMException && err.name === 'AbortError')) {
           setFetchState((prev) => ({
             symbol: selectedSymbol,
             payload: prev.payload,
@@ -174,6 +191,7 @@ export function VolumeSurgePlanner({
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [selectedSymbol]);
 

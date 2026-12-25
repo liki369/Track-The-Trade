@@ -16,11 +16,19 @@ export async function GET(request: NextRequest) {
     }
 
     if (rawSym === 'XAUUSD' || rawSym === 'XAU/USD') {
-      return NextResponse.json(loadLocalXauusdPayload());
+      return NextResponse.json(loadLocalXauusdPayload(), {
+        headers: {
+          'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+        },
+      });
     }
 
     const payload = await fetchYahooAssetPayload(rawSym);
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, {
+      headers: {
+        'Cache-Control': 'public, s-maxage=900, stale-while-revalidate=3600',
+      },
+    });
   } catch (err) {
     if (err instanceof AssetApiError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

@@ -24,6 +24,8 @@ const QUICK_ASSETS: Array<{ symbol: string; label: string }> = [
   { symbol: 'CL=F', label: 'Crude (CL=F)' },
 ];
 
+const searchCache = new Map<string, AssetSearchResult[]>();
+
 interface AssetSearchBarProps {
   selectedSymbol: string;
   onSelectSymbol: (symbol: string) => void;
@@ -60,30 +62,47 @@ export function AssetSearchBar({
       return;
     }
 
+    const cacheKey = q.toLowerCase();
+    const cached = searchCache.get(cacheKey);
+    if (cached) {
+      const id = window.setTimeout(() => {
+        setResults(cached);
+        setActiveIndex(0);
+        setOpen(true);
+      }, 0);
+      return () => window.clearTimeout(id);
+    }
+
+    const controller = new AbortController();
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       setSearching(true);
       setSearchError(null);
       try {
-        const res = await fetch(`/api/assets/search?q=${encodeURIComponent(q)}`);
+        const res = await fetch(`/api/assets/search?q=${encodeURIComponent(q)}`, {
+          signal: controller.signal,
+        });
         const data = (await res.json()) as { results?: AssetSearchResult[]; error?: string };
         if (cancelled) return;
         if (!res.ok) throw new Error(data.error || 'Asset search failed.');
-        setResults(data.results ?? []);
+        const list = data.results ?? [];
+        searchCache.set(cacheKey, list);
+        setResults(list);
         setActiveIndex(0);
         setOpen(true);
       } catch (err: unknown) {
-        if (!cancelled) {
+        if (!cancelled && !(err instanceof DOMException && err.name === 'AbortError')) {
           setSearchError(err instanceof Error ? err.message : 'Unable to search assets.');
           setResults([]);
         }
       } finally {
         if (!cancelled) setSearching(false);
       }
-    }, 220);
+    }, 140);
 
     return () => {
       cancelled = true;
+      controller.abort();
       window.clearTimeout(timer);
     };
   }, [query]);
